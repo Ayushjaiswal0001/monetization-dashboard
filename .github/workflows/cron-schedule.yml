@@ -1,0 +1,19 @@
+name: Schedule Cron Job
+
+on:
+  schedule:
+    # Every 30 minutes - Content scheduling
+    - cron: '*/30 * * * *'
+  workflow_dispatch:  # Allow manual triggering for testing
+
+jobs:
+  schedule:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger schedule cron
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error -X POST \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            https://monetization-dashboard.vercel.app/api/cron/schedule
