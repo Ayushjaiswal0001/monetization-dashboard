@@ -35,21 +35,25 @@ interface Channel {
   name: string;
   platform: string;
   url: string;
-  followers: number;
-  growth: number;
-  revenue: number;
-  lastAudit: string;
-  contentQuality: number;
+  followers: number | null;
+  growth: number | null;
+  revenue: number | null;
+  views: number | null;
+  videoCount: number | null;
+  lastAudit: string | null;
+  contentQuality: number | null;
+  dataSource: 'youtube-data-api' | 'unavailable';
+  updatedAt: string | null;
 }
 
 interface Metrics {
-  totalTasks: number;
-  completedTasks: number;
-  successRate: number;
-  avgResponseTime: number;
-  hnswSearchLatency: number;
-  memoryUsage: number;
-  cpuUsage: number;
+  totalTasks: number | null;
+  completedTasks: number | null;
+  successRate: number | null;
+  avgResponseTime: number | null;
+  hnswSearchLatency: number | null;
+  memoryUsage: number | null;
+  cpuUsage: number | null;
   rufloVersion?: string;
   swarmTopology?: string;
 }
@@ -74,26 +78,80 @@ const FALLBACK_AGENT_DATA: Agent[] = [
   { id: 'nexus-shorts', name: 'Nexus Shorts Generator', type: 'shorts', status: 'working', channel: 'nexusnode012', platform: 'youtube', description: 'Short-form tech content generation for YouTube Shorts', tasks: 0, successRate: 0.80 }
 ];
 
-const FALLBACK_CHANNEL_DATA: Channel[] = [
-  { id: 'youtube-n5', name: 'NatkhatToons-n5', platform: 'youtube', url: 'https://www.youtube.com/@NatkhatToons-n5', followers: 8500000, growth: -12.5, revenue: 0, lastAudit: '2026-12-12', contentQuality: 3.5 },
-  { id: 'instagram-clipnest', name: 'clipnest7876', platform: 'instagram', url: 'https://www.instagram.com/clipnest7876', followers: 3200000, growth: -15.0, revenue: 0, lastAudit: '2026-12-12', contentQuality: 2.8 },
-  { id: 'youtube-academicbiohacker', name: 'Academic Biohacker', platform: 'youtube', url: 'https://www.youtube.com/@academicbiohacker', followers: 850000, growth: 0, revenue: 0, lastAudit: '2026-12-12', contentQuality: 2.5 },
-  { id: 'youtube-nexusnode012', name: 'Nexus Node 012', platform: 'youtube', url: 'https://www.youtube.com/@nexusnode012', followers: 520000, growth: 0, revenue: 0, lastAudit: '2026-12-12', contentQuality: 2.5 }
+const CHANNELS: Channel[] = [
+  { id: 'youtube-n5', name: 'NatkhatToons-n5', platform: 'youtube', url: 'https://www.youtube.com/@NatkhatToons-n5', followers: null, growth: null, revenue: null, views: null, videoCount: null, lastAudit: null, contentQuality: null, dataSource: 'unavailable', updatedAt: null },
+  { id: 'instagram-clipnest', name: 'clipnest7876', platform: 'instagram', url: 'https://www.instagram.com/clipnest7876', followers: null, growth: null, revenue: null, views: null, videoCount: null, lastAudit: null, contentQuality: null, dataSource: 'unavailable', updatedAt: null },
+  { id: 'youtube-academicbiohacker', name: 'Academic Biohacker', platform: 'youtube', url: 'https://www.youtube.com/@academicbiohacker', followers: null, growth: null, revenue: null, views: null, videoCount: null, lastAudit: null, contentQuality: null, dataSource: 'unavailable', updatedAt: null },
+  { id: 'youtube-nexusnode012', name: 'Nexus Node 012', platform: 'youtube', url: 'https://www.youtube.com/@nexusnode012', followers: null, growth: null, revenue: null, views: null, videoCount: null, lastAudit: null, contentQuality: null, dataSource: 'unavailable', updatedAt: null }
 ];
 
 const FALLBACK_METRICS: Metrics = {
-  totalTasks: 45,
-  completedTasks: 22,
-  successRate: 0.52,
-  avgResponseTime: 340,
-  hnswSearchLatency: 88,
-  memoryUsage: 0.58,
-  cpuUsage: 0.37,
-  rufloVersion: '3.31.0',
-  swarmTopology: 'adaptive'
+  totalTasks: null,
+  completedTasks: null,
+  successRate: null,
+  avgResponseTime: null,
+  hnswSearchLatency: null,
+  memoryUsage: null,
+  cpuUsage: null
 };
 
-export default function swarmHandler(req: NextApiRequest, res: NextApiResponse) {
+const YOUTUBE_CHANNELS = [
+  { id: 'UC4OCY0qDwQqFnSCZw12sKxA', channelId: 'youtube-n5' },
+  { id: 'UCr8jSmLa_o2BwNh8HuyZHAQ', channelId: 'youtube-academicbiohacker' },
+  { id: 'UCx9O8VivWkiEylDjs5_Zzag', channelId: 'youtube-nexusnode012' }
+];
+
+interface YouTubeChannelResponse {
+  items?: Array<{
+    id: string;
+    snippet?: { title?: string };
+    statistics?: {
+      subscriberCount?: string;
+      hiddenSubscriberCount?: boolean;
+      viewCount?: string;
+      videoCount?: string;
+    };
+  }>;
+}
+
+async function loadPublicYouTubeStats(channels: Channel[]): Promise<Channel[]> {
+  const apiKey = process.env.YOUTUBE_API_KEY;
+  if (!apiKey) return channels;
+
+  const ids = YOUTUBE_CHANNELS.map(channel => channel.id).join(',');
+  try {
+    const response = await fetch(
+      `https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&id=${ids}&key=${encodeURIComponent(apiKey)}`
+    );
+    if (!response.ok) return channels;
+
+    const payload: YouTubeChannelResponse = await response.json();
+    const fetchedAt = new Date().toISOString();
+    const statsByChannelId = new Map(YOUTUBE_CHANNELS.map(item => [item.id, item.channelId]));
+
+    return channels.map((channel): Channel => {
+      if (channel.platform !== 'youtube') return channel;
+      const item = payload.items?.find(result => statsByChannelId.get(result.id) === channel.id);
+      if (!item?.statistics) return channel;
+
+      const stats = item.statistics;
+      return {
+        ...channel,
+        name: item.snippet?.title || channel.name,
+        followers: stats.hiddenSubscriberCount || stats.subscriberCount == null ? null : Number(stats.subscriberCount),
+        views: Number(stats.viewCount ?? 0),
+        videoCount: Number(stats.videoCount ?? 0),
+        dataSource: 'youtube-data-api',
+        updatedAt: fetchedAt
+      };
+    });
+  } catch (error) {
+    console.error('Unable to load public YouTube channel statistics:', error instanceof Error ? error.message : 'unknown error');
+    return channels;
+  }
+}
+
+export default async function swarmHandler(req: NextApiRequest, res: NextApiResponse) {
   // This endpoint only exposes public channel and agent summary data. All
   // operations that mutate agents remain behind the authenticated API routes.
   if (req.method !== 'GET') {
@@ -101,9 +159,13 @@ export default function swarmHandler(req: NextApiRequest, res: NextApiResponse) 
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  // Public channel counts are safe to cache; the API key stays on the server.
+  res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+
   const swarmState: SwarmState = {
-    agents: FALLBACK_AGENT_DATA,
-    channels: FALLBACK_CHANNEL_DATA,
+    // These are configured agent definitions. No live agent runtime is connected here.
+    agents: FALLBACK_AGENT_DATA.map(agent => ({ ...agent, status: 'offline' as const, tasks: 0, successRate: 0 })),
+    channels: await loadPublicYouTubeStats(CHANNELS),
     metrics: FALLBACK_METRICS
   };
 

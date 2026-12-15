@@ -76,22 +76,26 @@ interface Channel {
   name: string;
   platform: string;
   url: string;
-  followers: number;
-  growth: number;
-  revenue: number;
-  lastAudit: string;
-  contentQuality: number;
+  followers: number | null;
+  growth: number | null;
+  revenue: number | null;
+  views: number | null;
+  videoCount: number | null;
+  lastAudit: string | null;
+  contentQuality: number | null;
+  dataSource: 'youtube-data-api' | 'unavailable';
+  updatedAt: string | null;
   analytics?: ChannelAnalytics;
 }
 
 interface Metrics {
-  totalTasks: number;
-  completedTasks: number;
-  successRate: number;
-  avgResponseTime: number;
-  hnswSearchLatency: number;
-  memoryUsage: number;
-  cpuUsage: number;
+  totalTasks: number | null;
+  completedTasks: number | null;
+  successRate: number | null;
+  avgResponseTime: number | null;
+  hnswSearchLatency: number | null;
+  memoryUsage: number | null;
+  cpuUsage: number | null;
   rufloVersion?: string;
   swarmTopology?: string;
 }
@@ -144,8 +148,11 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
 
     fetchSwarmState();
 
-    // WebSocket connection for real-time updates (connects to Express server on port 3001)
-    const ws = new WebSocket('ws://localhost:3001/ws');
+    // Only connect when a deployed runtime explicitly configures a public WebSocket URL.
+    const socketUrl = process.env.NEXT_PUBLIC_WS_URL;
+    if (!socketUrl) return;
+
+    const ws = new WebSocket(socketUrl);
 
     ws.onopen = () => {
       console.log('Connected to swarm dashboard WebSocket');
@@ -257,7 +264,7 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
         .then(res => res.json())
         .then(data => setSwarmState(data))
         .catch(err => console.error('Polling error:', err));
-    }, 5000);
+    }, 60000);
 
     return () => clearInterval(interval);
   }, [autoRefresh]);
@@ -296,17 +303,17 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
             The Swarm Dashboard
           </h1>
           <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">
-            Real-time monitoring of YouTube/Instagram automation agents
+            Public YouTube channel statistics and configured automation agents
           </p>
           <div className="flex items-center gap-3 mt-2 text-xs">
             <div className="flex items-center gap-1">
               <span className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-green-500' : wsError ? 'bg-red-500' : 'bg-yellow-500'}`}></span>
               <span className="text-slate-500">
-                {wsConnected ? 'Live (WebSocket)' : wsError ? 'Offline (WebSocket error)' : 'Polling'}
+                {wsConnected ? 'Live (WebSocket)' : wsError ? 'WebSocket unavailable · polling' : 'Polling every 60s'}
               </span>
             </div>
             <span className="text-slate-400">•</span>
-            <span className="text-slate-500">{swarmState.agents.length} agents active</span>
+            <span className="text-slate-500">{swarmState.agents.filter(agent => ['online', 'running', 'working'].includes(agent.status)).length} agents connected</span>
             <span className="text-slate-400">•</span>
             <span className="text-slate-500">{loading ? 'Loading...' : 'Ready'}</span>
           </div>
@@ -365,44 +372,35 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <MetricCard
             title="Total Tasks"
-            value={swarmState.metrics.totalTasks.toString()}
+            value={swarmState.metrics.totalTasks?.toString() ?? 'Unavailable'}
             icon={<Activity className="w-5 h-5" />}
             color="blue"
           />
           <MetricCard
             title="Success Rate"
-            value={`${Math.round(swarmState.metrics.successRate * 100)}%`}
+            value={swarmState.metrics.successRate == null ? 'Unavailable' : `${Math.round(swarmState.metrics.successRate * 100)}%`}
             icon={<CheckCircle className="w-5 h-5" />}
             color="green"
           />
           <MetricCard
             title="Avg Response"
-            value={`${swarmState.metrics.avgResponseTime}ms`}
+            value={swarmState.metrics.avgResponseTime == null ? 'Unavailable' : `${swarmState.metrics.avgResponseTime}ms`}
             icon={<Clock className="w-5 h-5" />}
             color="purple"
           />
           <MetricCard
             title="HNSW Latency"
-            value={`${swarmState.metrics.hnswSearchLatency}ms`}
+            value={swarmState.metrics.hnswSearchLatency == null ? 'Unavailable' : `${swarmState.metrics.hnswSearchLatency}ms`}
             icon={<BarChart3 className="w-5 h-5" />}
             color="indigo"
           />
         </div>
 
         {/* Resource Usage */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-          <ResourceCard
-            title="CPU Usage"
-            value={swarmState.metrics.cpuUsage * 100}
-            max={100}
-            color="orange"
-          />
-          <ResourceCard
-            title="Memory Usage"
-            value={swarmState.metrics.memoryUsage * 100}
-            max={100}
-            color="cyan"
-          />
+        <div className="mb-6 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+          {swarmState.metrics.cpuUsage == null || swarmState.metrics.memoryUsage == null
+            ? 'Live agent runtime metrics are unavailable because no agent runtime is connected.'
+            : `CPU ${Math.round(swarmState.metrics.cpuUsage * 100)}% · Memory ${Math.round(swarmState.metrics.memoryUsage * 100)}%`}
         </div>
 
         {/* Platform Filter */}
@@ -470,40 +468,16 @@ export async function getServerSideProps() {
     console.warn('Using fallback data for swarm dashboard:', error);
     // Fallback data with accurate metrics
     initialData = {
-      agents: [
-        { id: 'yt-plan', name: 'YouTube Planner', type: 'planner', status: 'online', channel: 'NatkhatToons-n5', platform: 'youtube', description: 'Content planning and scheduling', tasks: 3, successRate: 0.92 },
-        { id: 'yt-script', name: 'YouTube Script Writer', type: 'script', status: 'working', channel: 'NatkhatToons-n5', platform: 'youtube', description: 'Script writing with viral hooks', tasks: 0, successRate: 0.89 },
-        { id: 'yt-viral', name: 'YouTube Viral Detector', type: 'viral', status: 'online', channel: 'NatkhatToons-n5', platform: 'youtube', description: 'Viral content identification', tasks: 0, successRate: 0.91 },
-        { id: 'yt-shorts', name: 'YouTube Shorts Generator', type: 'shorts', status: 'working', channel: 'NatkhatToons-n5', platform: 'youtube', description: 'Shorts content generation', tasks: 0, successRate: 0.86 },
-        { id: 'yt-audit', name: 'YouTube Channel Auditor', type: 'audit', status: 'online', channel: 'NatkhatToons-n5', platform: 'youtube', description: 'Channel performance audit', tasks: 4, successRate: 0.89 },
-        { id: 'yt-package', name: 'YouTube Thumbnail Designer', type: 'package', status: 'working', channel: 'NatkhatToons-n5', platform: 'youtube', description: 'Title/thumbnail optimization', tasks: 0, successRate: 0.88 },
-        { id: 'ig-audit', name: 'Instagram Channel Auditor', type: 'audit', status: 'running', channel: 'clipnest7876', platform: 'instagram', description: 'Instagram performance audit', tasks: 2, successRate: 0.91 },
-        { id: 'ig-reel', name: 'Instagram Reel Writer', type: 'reel', status: 'working', channel: 'clipnest7876', platform: 'instagram', description: 'Reel script generation', tasks: 1, successRate: 0.87 },
-        { id: 'ig-caption', name: 'Instagram Caption Writer', type: 'caption', status: 'working', channel: 'clipnest7876', platform: 'instagram', description: 'Caption creation', tasks: 2, successRate: 0.92 },
-        { id: 'faceless-shorts', name: 'Faceless Shorts Generator', type: 'video', status: 'running', channel: 'both', platform: 'cross', description: 'Narrated faceless video generation', tasks: 1, successRate: 0.94 },
-        { id: 'biohacker-plan', name: 'Biohacker Content Planner', type: 'planner', status: 'online', channel: 'academicbiohacker', platform: 'youtube', description: 'Scientific content planning and research-based scheduling', tasks: 0, successRate: 0.75 },
-        { id: 'biohacker-script', name: 'Biohacker Script Writer', type: 'script', status: 'idle', channel: 'academicbiohacker', platform: 'youtube', description: 'Research-based script writing with scientific accuracy', tasks: 0, successRate: 0.85 },
-        { id: 'nexus-plan', name: 'Nexus Node Content Planner', type: 'planner', status: 'online', channel: 'nexusnode012', platform: 'youtube', description: 'Tech content planning and development-focused scheduling', tasks: 0, successRate: 0.78 },
-        { id: 'nexus-script', name: 'Nexus Node Script Writer', type: 'script', status: 'online', channel: 'nexusnode012', platform: 'youtube', description: 'Development and tech tutorial script writing', tasks: 0, successRate: 0.82 },
-        { id: 'nexus-viral', name: 'Nexus Viral Detector', type: 'viral', status: 'online', channel: 'nexusnode012', platform: 'youtube', description: 'Tech trend and viral content identification', tasks: 0, successRate: 0.77 },
-        { id: 'nexus-shorts', name: 'Nexus Shorts Generator', type: 'shorts', status: 'working', channel: 'nexusnode012', platform: 'youtube', description: 'Short-form tech content generation for YouTube Shorts', tasks: 0, successRate: 0.80 }
-      ],
-      channels: [
-        { id: 'youtube-n5', name: 'NatkhatToons-n5', platform: 'youtube', url: 'https://www.youtube.com/@NatkhatToons-n5', followers: 8500000, growth: -12.5, revenue: 0, lastAudit: '2026-12-12', contentQuality: 3.5 },
-        { id: 'instagram-clipnest', name: 'clipnest7876', platform: 'instagram', url: 'https://www.instagram.com/clipnest7876', followers: 3200000, growth: -15.0, revenue: 0, lastAudit: '2026-12-12', contentQuality: 2.8 },
-        { id: 'youtube-academicbiohacker', name: 'Academic Biohacker', platform: 'youtube', url: 'https://www.youtube.com/@academicbiohacker', followers: 850000, growth: 0, revenue: 0, lastAudit: '2026-12-12', contentQuality: 2.5 },
-        { id: 'youtube-nexusnode012', name: 'Nexus Node 012', platform: 'youtube', url: 'https://www.youtube.com/@nexusnode012', followers: 520000, growth: 0, revenue: 0, lastAudit: '2026-12-12', contentQuality: 2.5 }
-      ],
+      agents: [],
+      channels: [],
       metrics: {
-        totalTasks: 45,
-        completedTasks: 22,
-        successRate: 0.52,
-        avgResponseTime: 340,
-        hnswSearchLatency: 88,
-        memoryUsage: 0.58,
-        cpuUsage: 0.37,
-        rufloVersion: '3.31.0',
-        swarmTopology: 'adaptive'
+        totalTasks: null,
+        completedTasks: null,
+        successRate: null,
+        avgResponseTime: null,
+        hnswSearchLatency: null,
+        memoryUsage: null,
+        cpuUsage: null
       }
     };
   }
@@ -614,23 +588,21 @@ function ChannelCard({ channel }: { channel: Channel }) {
         </div>
         <div>
           <h3 className="font-medium text-slate-900 dark:text-slate-100">{channel.name}</h3>
-          <p className="text-sm text-slate-500 dark:text-slate-400 capitalize">{channel.platform}</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400 capitalize">{channel.platform} · {channel.dataSource === 'youtube-data-api' ? 'live public stats' : 'stats unavailable'}</p>
         </div>
       </div>
       <div className="grid grid-cols-3 gap-4 text-center">
         <div>
-          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{channel.followers.toLocaleString()}</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Followers</p>
+          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{channel.followers?.toLocaleString() ?? '—'}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{channel.platform === 'youtube' ? 'Subscribers' : 'Followers'}</p>
         </div>
         <div>
-          <p className={`text-lg font-semibold ${channel.growth >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-            {channel.growth > 0 ? '+' : ''}{channel.growth}%
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Growth</p>
+          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{channel.views?.toLocaleString() ?? '—'}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Lifetime views</p>
         </div>
         <div>
-          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">${channel.revenue}</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Revenue</p>
+          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{channel.videoCount?.toLocaleString() ?? '—'}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Videos</p>
         </div>
       </div>
     </div>
