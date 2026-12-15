@@ -2,8 +2,8 @@ name: Schedule Cron Job
 
 on:
   schedule:
-    # Every 30 minutes - Content scheduling
-    - cron: '*/30 * * * *'
+    # Every 30 minutes - staggered away from the top and half hour
+    - cron: '7,37 * * * *'
   workflow_dispatch:  # Allow manual triggering for testing
 
 jobs:

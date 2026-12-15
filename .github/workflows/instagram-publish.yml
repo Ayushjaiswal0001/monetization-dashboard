@@ -1,0 +1,80 @@
+name: Publish Instagram Reel
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: Public HTTPS URL for the Reel video
+        required: false
+        type: string
+      caption:
+        description: Caption to publish with the Reel
+        required: false
+        type: string
+      creation_id:
+        description: Resume a Reel container returned by an earlier run
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Publish Reel through the authenticated API
+        env:
+          INSTAGRAM_PUBLISH_API_KEY: ${{ secrets.INSTAGRAM_PUBLISH_API_KEY }}
+          VIDEO_URL: ${{ inputs.video_url }}
+          CAPTION: ${{ inputs.caption }}
+          CREATION_ID: ${{ inputs.creation_id }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$CREATION_ID" ]]; then
+            if [[ -n "$VIDEO_URL" || -n "$CAPTION" ]]; then
+              echo 'Provide creation_id alone when resuming a container.' >&2
+              exit 1
+            fi
+            payload="$(jq -n --arg creationId "$CREATION_ID" '{creationId: $creationId}')"
+          elif [[ -n "$VIDEO_URL" ]]; then
+            payload="$(jq -n --arg videoUrl "$VIDEO_URL" --arg caption "$CAPTION" '{videoUrl: $videoUrl, caption: $caption}')"
+          else
+            echo 'Provide video_url and caption, or creation_id to resume.' >&2
+            exit 1
+          fi
+
+          for attempt in 1 2 3 4 5; do
+            response="$(curl --silent --show-error \
+              --write-out $'\n%{http_code}' \
+              --request POST \
+              --header "Authorization: Bearer ${INSTAGRAM_PUBLISH_API_KEY}" \
+              --header 'Content-Type: application/json' \
+              --data "$payload" \
+              https://monetization-dashboard-rho.vercel.app/api/instagram-publish)"
+            http_code="${response##*$'\n'}"
+            body="${response%$'\n'*}"
+            printf '%s\n' "$body"
+
+            if [[ "$http_code" -ge 400 ]]; then
+              echo "Instagram publish request failed (HTTP $http_code)" >&2
+              exit 1
+            fi
+            if [[ "$http_code" != 202 ]]; then
+              exit 0
+            fi
+
+            creation_id="$(jq -r '.creationId // empty' <<< "$body")"
+            if [[ -z "$creation_id" ]]; then
+              echo 'Instagram returned a processing response without a container ID' >&2
+              exit 1
+            fi
+            if [[ "$attempt" == 5 ]]; then
+              echo 'Reel is still processing; rerun with the returned creation ID.' >&2
+              exit 1
+            fi
+
+            sleep 60
+            payload="$(jq -n --arg creationId "$creation_id" '{creationId: $creationId}')"
+          done
