@@ -81,9 +81,10 @@ interface Channel {
   revenue: number | null;
   views: number | null;
   videoCount: number | null;
+  mediaCount: number | null;
   lastAudit: string | null;
   contentQuality: number | null;
-  dataSource: 'youtube-data-api' | 'unavailable';
+  dataSource: 'youtube-data-api' | 'instagram-graph-api' | 'unavailable';
   updatedAt: string | null;
   analytics?: ChannelAnalytics;
 }
@@ -588,22 +589,22 @@ function ChannelCard({ channel }: { channel: Channel }) {
         </div>
         <div>
           <h3 className="font-medium text-slate-900 dark:text-slate-100">{channel.name}</h3>
-          <p className="text-sm text-slate-500 dark:text-slate-400 capitalize">{channel.platform} · {channel.dataSource === 'youtube-data-api' ? 'live public stats' : 'stats unavailable'}</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400 capitalize">{channel.platform} · {channel.dataSource !== 'unavailable' ? 'live public stats' : 'stats unavailable'}</p>
         </div>
       </div>
-      <div className="grid grid-cols-3 gap-4 text-center">
+      <div className={`grid ${channel.platform === 'youtube' ? 'grid-cols-3' : 'grid-cols-2'} gap-4 text-center`}>
         <div>
           <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{channel.followers?.toLocaleString() ?? '—'}</p>
           <p className="text-xs text-slate-500 dark:text-slate-400">{channel.platform === 'youtube' ? 'Subscribers' : 'Followers'}</p>
         </div>
         <div>
-          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{channel.views?.toLocaleString() ?? '—'}</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Lifetime views</p>
+          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{channel.platform === 'youtube' ? channel.views?.toLocaleString() ?? '—' : channel.mediaCount?.toLocaleString() ?? '—'}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{channel.platform === 'youtube' ? 'Lifetime views' : 'Media'}</p>
         </div>
-        <div>
+        {channel.platform === 'youtube' && <div>
           <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{channel.videoCount?.toLocaleString() ?? '—'}</p>
           <p className="text-xs text-slate-500 dark:text-slate-400">Videos</p>
-        </div>
+        </div>}
       </div>
     </div>
   );

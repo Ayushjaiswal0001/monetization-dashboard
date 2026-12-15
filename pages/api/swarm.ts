@@ -42,7 +42,8 @@ interface Channel {
   videoCount: number | null;
   lastAudit: string | null;
   contentQuality: number | null;
-  dataSource: 'youtube-data-api' | 'unavailable';
+  dataSource: 'youtube-data-api' | 'instagram-graph-api' | 'unavailable';
+  mediaCount: number | null;
   updatedAt: string | null;
 }
 
@@ -79,10 +80,10 @@ const FALLBACK_AGENT_DATA: Agent[] = [
 ];
 
 const CHANNELS: Channel[] = [
-  { id: 'youtube-n5', name: 'NatkhatToons-n5', platform: 'youtube', url: 'https://www.youtube.com/@NatkhatToons-n5', followers: null, growth: null, revenue: null, views: null, videoCount: null, lastAudit: null, contentQuality: null, dataSource: 'unavailable', updatedAt: null },
-  { id: 'instagram-clipnest', name: 'clipnest7876', platform: 'instagram', url: 'https://www.instagram.com/clipnest7876', followers: null, growth: null, revenue: null, views: null, videoCount: null, lastAudit: null, contentQuality: null, dataSource: 'unavailable', updatedAt: null },
-  { id: 'youtube-academicbiohacker', name: 'Academic Biohacker', platform: 'youtube', url: 'https://www.youtube.com/@academicbiohacker', followers: null, growth: null, revenue: null, views: null, videoCount: null, lastAudit: null, contentQuality: null, dataSource: 'unavailable', updatedAt: null },
-  { id: 'youtube-nexusnode012', name: 'Nexus Node 012', platform: 'youtube', url: 'https://www.youtube.com/@nexusnode012', followers: null, growth: null, revenue: null, views: null, videoCount: null, lastAudit: null, contentQuality: null, dataSource: 'unavailable', updatedAt: null }
+  { id: 'youtube-n5', name: 'NatkhatToons-n5', platform: 'youtube', url: 'https://www.youtube.com/@NatkhatToons-n5', followers: null, growth: null, revenue: null, views: null, videoCount: null, mediaCount: null, lastAudit: null, contentQuality: null, dataSource: 'unavailable', updatedAt: null },
+  { id: 'instagram-clipnest', name: 'clipnest7876', platform: 'instagram', url: 'https://www.instagram.com/clipnest7876', followers: null, growth: null, revenue: null, views: null, videoCount: null, mediaCount: null, lastAudit: null, contentQuality: null, dataSource: 'unavailable', updatedAt: null },
+  { id: 'youtube-academicbiohacker', name: 'Academic Biohacker', platform: 'youtube', url: 'https://www.youtube.com/@academicbiohacker', followers: null, growth: null, revenue: null, views: null, videoCount: null, mediaCount: null, lastAudit: null, contentQuality: null, dataSource: 'unavailable', updatedAt: null },
+  { id: 'youtube-nexusnode012', name: 'Nexus Node 012', platform: 'youtube', url: 'https://www.youtube.com/@nexusnode012', followers: null, growth: null, revenue: null, views: null, videoCount: null, mediaCount: null, lastAudit: null, contentQuality: null, dataSource: 'unavailable', updatedAt: null }
 ];
 
 const FALLBACK_METRICS: Metrics = {
@@ -141,6 +142,7 @@ async function loadPublicYouTubeStats(channels: Channel[]): Promise<Channel[]> {
         followers: stats.hiddenSubscriberCount || stats.subscriberCount == null ? null : Number(stats.subscriberCount),
         views: Number(stats.viewCount ?? 0),
         videoCount: Number(stats.videoCount ?? 0),
+        mediaCount: null,
         dataSource: 'youtube-data-api',
         updatedAt: fetchedAt
       };
@@ -148,6 +150,42 @@ async function loadPublicYouTubeStats(channels: Channel[]): Promise<Channel[]> {
   } catch (error) {
     console.error('Unable to load public YouTube channel statistics:', error instanceof Error ? error.message : 'unknown error');
     return channels;
+  }
+}
+
+interface InstagramProfileResponse {
+  username?: string;
+  followers?: number | null;
+  mediaCount?: number | null;
+  updatedAt?: string;
+}
+
+async function loadPublicInstagramStats(channels: Channel[]): Promise<Channel[]> {
+  const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'https://monetization-dashboard-rho.vercel.app').replace(/\/+$/, '');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8_000);
+
+  try {
+    const response = await fetch(`${apiBase}/api/instagram-stats`, {
+      cache: 'no-store',
+      signal: controller.signal
+    });
+    if (!response.ok) return channels;
+
+    const profile: InstagramProfileResponse = await response.json();
+    return channels.map(channel => channel.id === 'instagram-clipnest' ? {
+      ...channel,
+      name: profile.username || channel.name,
+      url: profile.username ? `https://www.instagram.com/${encodeURIComponent(profile.username)}` : channel.url,
+      followers: profile.followers ?? null,
+      mediaCount: profile.mediaCount ?? null,
+      dataSource: 'instagram-graph-api',
+      updatedAt: profile.updatedAt || new Date().toISOString()
+    } : channel);
+  } catch {
+    return channels;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -162,10 +200,19 @@ export default async function swarmHandler(req: NextApiRequest, res: NextApiResp
   // Public channel counts are safe to cache; the API key stays on the server.
   res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
 
+  const [youtubeChannels, instagramChannels] = await Promise.all([
+    loadPublicYouTubeStats(CHANNELS),
+    loadPublicInstagramStats(CHANNELS)
+  ]);
+  const instagramChannel = instagramChannels.find(channel => channel.id === 'instagram-clipnest');
+  const channels = youtubeChannels.map(channel =>
+    channel.id === 'instagram-clipnest' && instagramChannel ? instagramChannel : channel
+  );
+
   const swarmState: SwarmState = {
     // These are configured agent definitions. No live agent runtime is connected here.
     agents: FALLBACK_AGENT_DATA.map(agent => ({ ...agent, status: 'offline' as const, tasks: 0, successRate: 0 })),
-    channels: await loadPublicYouTubeStats(CHANNELS),
+    channels,
     metrics: FALLBACK_METRICS
   };
 

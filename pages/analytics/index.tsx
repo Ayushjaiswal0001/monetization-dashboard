@@ -20,12 +20,9 @@ import {
 } from 'recharts';
 
 interface AnalyticsData {
-  timeframe: string;
+  timestamp: string;
   platform: string;
-  posts: number;
   views: number;
-  engagement: number;
-  reach: number;
 }
 
 interface ChannelAnalytics {
@@ -36,8 +33,9 @@ interface ChannelAnalytics {
   engagement: number | null;
   views: number | null;
   videoCount: number | null;
+  mediaCount: number | null;
   revenue: number | null;
-  dataSource: 'youtube-data-api' | 'unavailable';
+  dataSource: 'youtube-data-api' | 'instagram-graph-api' | 'unavailable';
   updatedAt: string | null;
 }
 
@@ -85,7 +83,7 @@ export default function AnalyticsPage() {
           </div>
           <div className="flex items-center justify-between">
             <p className="text-slate-600 dark:text-slate-400 text-sm">
-              Current YouTube totals refresh every 5 minutes. Historical, engagement, and revenue data need analytics account access.
+              Public YouTube totals refresh every 5 minutes; view history is collected hourly. Engagement and revenue need Analytics OAuth.
             </p>
             <div className="flex items-center gap-2">
               <button onClick={fetchAnalytics} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700" aria-label="Refresh analytics">
@@ -131,13 +129,13 @@ export default function AnalyticsPage() {
             <div className="bg-white dark:bg-slate-800 rounded-lg p-6 border border-slate-200 dark:border-slate-700">
               <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100 mb-4 flex items-center gap-2">
                 <Activity className="w-5 h-5 text-blue-500" />
-                Performance Over Time
+                YouTube views gained per hour
               </h2>
               {overviewData.length > 0 ? (
                 <ResponsiveContainer width="100%" height={250}>
                   <AreaChart data={overviewData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                    <XAxis dataKey="platform" stroke="#6b7280" />
+                    <XAxis dataKey="timestamp" stroke="#6b7280" />
                     <YAxis stroke="#6b7280" />
                     <Tooltip />
                     <Area
@@ -147,19 +145,12 @@ export default function AnalyticsPage() {
                       stroke="#ef4444"
                       fill="rgba(239, 68, 68, 0.3)"
                     />
-                    <Area
-                      type="monotone"
-                      dataKey="engagement"
-                      stackId="1"
-                      stroke="#ec4899"
-                      fill="rgba(236, 72, 153, 0.3)"
-                    />
                   </AreaChart>
                 </ResponsiveContainer>
               ) : (
                 <div className="h-64 flex items-center justify-center">
                   <p className="px-6 text-center text-slate-500 dark:text-slate-400">
-                    {loading ? 'Loading current channel totals…' : 'Historical views and engagement are not connected. Current lifetime channel totals are shown below.'}
+                    {loading ? 'Loading current channel totals…' : 'Hourly history starts with the first successful scheduled collection. Current lifetime totals are shown below.'}
                   </p>
                 </div>
               )}
@@ -168,7 +159,7 @@ export default function AnalyticsPage() {
             <div className="grid grid-cols-2 gap-4">
               <StatCard title="Lifetime YouTube views" value={formatTotal(channelData, 'views')} note="Public channel total" />
               <StatCard title="Engagement" value="Unavailable" note="YouTube Analytics access required" />
-              <StatCard title="Subscriber growth" value="Unavailable" note="Historical snapshots not stored" />
+              <StatCard title="24-hour subscriber growth" value={formatAverageGrowth(channelData)} note="Average across tracked YouTube channels" />
               <StatCard title="Revenue" value="Unavailable" note="Monetization data is private" />
             </div>
           </div>
@@ -246,16 +237,16 @@ function ChannelPerformanceCard({ channel }: { channel: ChannelAnalytics }) {
           <p className="text-xs text-slate-500 dark:text-slate-400">{channel.platform === 'youtube' ? 'Subscribers' : 'Followers'}</p>
         </div>
         <div>
-          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{channel.views?.toLocaleString() ?? '—'}</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Lifetime views</p>
+          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{channel.platform === 'youtube' ? channel.views?.toLocaleString() ?? '—' : channel.mediaCount?.toLocaleString() ?? '—'}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{channel.platform === 'youtube' ? 'Lifetime views' : 'Media'}</p>
         </div>
-        <div>
+        {channel.platform === 'youtube' && <div>
           <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{channel.videoCount?.toLocaleString() ?? '—'}</p>
           <p className="text-xs text-slate-500 dark:text-slate-400">Videos</p>
-        </div>
+        </div>}
         <div>
-          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">Unavailable</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Growth / revenue</p>
+          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{channel.growth == null ? 'Collecting' : `${channel.growth > 0 ? '+' : ''}${channel.growth}%`}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">24-hour follower growth</p>
         </div>
       </div>
     </div>
@@ -265,4 +256,13 @@ function ChannelPerformanceCard({ channel }: { channel: ChannelAnalytics }) {
 function formatTotal(channels: ChannelAnalytics[], field: 'views'): string {
   const values = channels.map(channel => channel[field]).filter((value): value is number => value !== null);
   return values.length ? values.reduce((sum, value) => sum + value, 0).toLocaleString() : 'Unavailable';
+}
+
+function formatAverageGrowth(channels: ChannelAnalytics[]): string {
+  const growthRates = channels
+    .filter(channel => channel.platform === 'youtube' && channel.growth !== null)
+    .map(channel => channel.growth as number);
+  if (!growthRates.length) return 'Collecting history';
+  const average = growthRates.reduce((sum, rate) => sum + rate, 0) / growthRates.length;
+  return `${average > 0 ? '+' : ''}${average.toFixed(2)}%`;
 }

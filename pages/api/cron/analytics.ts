@@ -3,6 +3,7 @@
  */
 
 import { NextApiRequest, NextApiResponse } from 'next';
+import { savePublicChannelSnapshots } from '../../../lib/postgres';
 
 export default async function analyticsHandler(req: NextApiRequest, res: NextApiResponse) {
   // Only allow GET and POST
@@ -22,43 +23,32 @@ export default async function analyticsHandler(req: NextApiRequest, res: NextApi
   }
 
   const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'https://monetization-dashboard-rho.vercel.app').replace(/\/+$/, '');
-  const API_KEY = process.env.AGENT_REACH_API_KEY;
-
-  if (!API_KEY) {
-    return res.status(500).json({ error: 'API_KEY not configured' });
-  }
-
-  const AUTH_HEADER = {
-    Authorization: `Bearer ${API_KEY}`,
-    'Content-Type': 'application/json'
-  };
 
   try {
-    // Fetch analytics from all channels
-    const swarmResponse = await fetch(`${API_BASE}/api/swarm`, {
-      headers: AUTH_HEADER,
-    });
+    const swarmResponse = await fetch(`${API_BASE}/api/swarm`, { cache: 'no-store' });
 
     if (!swarmResponse.ok) {
       return res.status(502).json({
         success: false,
-        error: `Analytics request failed with status ${swarmResponse.status}`,
+        error: 'Could not collect current public channel statistics',
       });
     }
 
     const swarmData = await swarmResponse.json();
+    const channels = Array.isArray(swarmData.channels) ? swarmData.channels : [];
+    const recorded = await savePublicChannelSnapshots(channels);
 
     return res.status(200).json({
       success: true,
       timestamp: new Date().toISOString(),
-      channels: swarmData.channels?.length || 0,
-      agents: swarmData.agents?.length || 0
+      channelsRecorded: recorded,
+      collection: 'youtube-public-channel-snapshots'
     });
   } catch (error) {
+    console.error('Analytics collection failed:', error instanceof Error ? error.message : 'unknown error');
     return res.status(500).json({
       success: false,
-      error: error instanceof Error ? error.message : String(error),
-      timestamp: new Date().toISOString()
+      error: 'Analytics collection or database persistence failed'
     });
   }
 }
