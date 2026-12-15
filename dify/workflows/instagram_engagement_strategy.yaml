@@ -1,0 +1,362 @@
+# Instagram Engagement Strategy Workflow
+# Dify Workflow Definition for Instagram content creation and engagement optimization
+
+version: "1.0"
+name: "Instagram Engagement Strategy"
+description: "Automated workflow for Instagram Reels, Stories, Carousels, and engagement optimization"
+
+# Trigger configuration
+trigger:
+  type: "webhook"
+  endpoint: "/instagram/engagement-strategy"
+  method: "POST"
+  headers:
+    - "Content-Type: application/json"
+    - "Authorization: Bearer {{DIFY_API_KEY}}"
+
+# Input parameters
+inputs:
+  - name: "topic"
+    type: "string"
+    required: true
+    description: "Content topic or campaign theme"
+  - name: "target_account"
+    type: "string"
+    default: "clipnest7876"
+    description: "Target Instagram account"
+  - name: "content_format"
+    type: "select"
+    options: ["reel", "carousel", "story-sequence", "mixed"]
+    default: "reel"
+    description: "Primary content format"
+  - name: "campaign_goal"
+    type: "select"
+    options: ["awareness", "engagement", "traffic", "conversions", "followers"]
+    default: "engagement"
+    description: "Campaign objective"
+  - name: "posting_schedule"
+    type: "object"
+    required: false
+    description: "Preferred posting days/times"
+
+# Workflow nodes
+nodes:
+  # Step 1: Viral Reel Research
+  - id: "viral-reel-research"
+    type: "llm"
+    title: "Viral Reel Discovery"
+    description: "Find viral reels in niche using ig-viral agent"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.3
+      system_prompt: |
+        You are the Instagram Viral Finder agent. Discover currently viral reels in the niche.
+        Analyze: hook formulas, engagement patterns, content formats, audio trends.
+        Return: top_10_viral_reels, hook_formulas_used, engagement_benchmarks, content_gaps
+      user_prompt: |
+        Find viral Instagram reels for topic: {{topic}}
+        Account: {{target_account}}
+        Campaign goal: {{campaign_goal}}
+      output_schema:
+        top_viral_reels: "array"
+        hook_formulas: "array"
+        engagement_benchmarks: "object"
+        content_gaps: "array"
+        recommended_audio: "array"
+        trending_hashtags: "array"
+    connections:
+      - "profile-audit"
+      - "content-ideation"
+
+  # Step 2: Profile Audit (parallel)
+  - id: "profile-audit"
+    type: "llm"
+    title: "Profile Audit"
+    description: "Audit Instagram profile using ig-profile agent"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.2
+      system_prompt: |
+        You are the Instagram Profile Optimizer. Score profile against 12-part rubric:
+        - Name field optimization
+        - Bio clarity & keywords
+        - Link in bio effectiveness
+        - Highlights strategy
+        - Pinned posts selection
+        - Grid aesthetic consistency
+        Return: score (0-100), specific improvements, priority fixes
+      user_prompt: |
+        Audit Instagram profile: {{target_account}}
+        Current niche: {{topic}}
+      output_schema:
+        profile_score: "number"
+        score_breakdown: "object"
+        priority_fixes: "array"
+        quick_wins: "array"
+        strategic_recommendations: "array"
+    connections:
+      - "content-ideation"
+
+  # Step 3: Content Ideation
+  - id: "content-ideation"
+    type: "llm"
+    title: "Content Ideation & Planning"
+    description: "Generate content ideas using ig-plan agent"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.5
+      system_prompt: |
+        You are the Instagram Content Planner. Create a week of content based on:
+        - Viral research findings
+        - Profile audit gaps
+        - Campaign goals
+        - Posting schedule preferences
+        Mix: Reels, Carousels, Stories for maximum reach
+      user_prompt: |
+        Plan Instagram content for: {{topic}}
+        Viral research: {{viral-reel-research.output}}
+        Profile audit: {{profile-audit.output}}
+        Campaign goal: {{campaign_goal}}
+        Format preference: {{content_format}}
+        Schedule: {{posting_schedule}}
+      output_schema:
+        weekly_plan: "array"
+        content_pillars: "array"
+        format_mix: "object"
+        posting_times: "array"
+        engagement_strategies: "array"
+        hashtag_strategy: "object"
+    connections:
+      - "reel-script-generation"
+      - "carousel-creation"
+      - "story-sequence"
+
+  # Step 4: Reel Script Generation
+  - id: "reel-script-generation"
+    type: "llm"
+    title: "Reel Script Generation"
+    description: "Write Reel scripts with hooks using ig-reel agent"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.6
+      system_prompt: |
+        You are the Instagram Reel Writer. Create Reel scripts with:
+        - Hook options (26 formulas)
+        - Spoken script with timing
+        - On-screen text overlays
+        - Beat sheet (second-by-second)
+        - Call-to-action placement
+      user_prompt: |
+        Write Reel scripts for weekly plan: {{content-ideation.output.weekly_plan}}
+        Viral hooks: {{viral-reel-research.output.hook_formulas}}
+        Trending audio: {{viral-reel-research.output.recommended_audio}}
+      output_schema:
+        reel_scripts: "array"
+        hook_variations: "array"
+        beat_sheets: "array"
+        cta_placements: "array"
+        estimated_duration: "array"
+    connections:
+      - "caption-generation"
+
+  # Step 5: Carousel Creation
+  - id: "carousel-creation"
+    type: "llm"
+    title: "Carousel Post Creation"
+    description: "Build carousel posts using ig-carousel agent"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.4
+      system_prompt: |
+        You are the Instagram Carousel Builder. Create carousels with:
+        - Cover that earns the swipe
+        - Slide-by-slide copy
+        - Visual direction for each slide
+        - 1080x1350 format specs
+        - Storytelling arc
+      user_prompt: |
+        Create carousels for: {{content-ideation.output.weekly_plan}}
+        Focus on: {{topic}}
+        Viral formats: {{viral-reel-research.output.top_viral_reels}}
+      output_schema:
+        carousels: "array"
+        covers: "array"
+        slide_copy: "array"
+        visual_directions: "array"
+        swipe_hooks: "array"
+    connections:
+      - "caption-generation"
+
+  # Step 6: Story Sequence
+  - id: "story-sequence"
+    type: "llm"
+    title: "Story Sequence Planning"
+    description: "Plan daily Stories using ig-story agent"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.5
+      system_prompt: |
+        You are the Instagram Story Writer. Create daily story sequences with:
+        - Frame-by-frame plan
+        - Interactive stickers (polls, questions, quizzes)
+        - DM funnel strategy
+        - Highlights-worthy content
+        - Link sticker placement
+      user_prompt: |
+        Plan story sequences for week: {{content-ideation.output.weekly_plan}}
+        Campaign goal: {{campaign_goal}}
+        DM funnel target: {{content-ideation.output.engagement_strategies}}
+      output_schema:
+        daily_sequences: "array"
+        sticker_plans: "array"
+        dm_funnels: "array"
+        highlight_candidates: "array"
+    connections:
+      - "caption-generation"
+
+  # Step 7: Caption Generation
+  - id: "caption-generation"
+    type: "llm"
+    title: "Caption & Hashtag Generation"
+    description: "Write optimized captions using ig-caption agent"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.4
+      system_prompt: |
+        You are the Instagram Caption Writer. Create captions that:
+        - Survive the "... more" cut (first 125 chars critical)
+        - Include single clear ask/CTA
+        - Strategic search terms (not just hashtags)
+        - 3 targeted hashtags (niche, community, branded)
+        - Human voice, no AI slop
+      user_prompt: |
+        Write captions for:
+        - Reels: {{reel-script-generation.output.reel_scripts}}
+        - Carousels: {{carousel-creation.output.carousels}}
+        - Stories: {{story-sequence.output.daily_sequences}}
+        Hashtag strategy: {{content-ideation.output.hashtag_strategy}}
+        Trending tags: {{viral-reel-research.output.trending_hashtags}}
+      output_schema:
+        reel_captions: "array"
+        carousel_captions: "array"
+        story_captions: "array"
+        search_terms: "array"
+        hashtag_sets: "array"
+    connections:
+      - "engagement-setup"
+
+  # Step 8: Engagement Setup
+  - id: "engagement-setup"
+    type: "llm"
+    title: "Engagement Strategy Setup"
+    description: "Configure comment replies, DMs, and outreach using ig-reply, ig-comment, ig-dm agents"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.3
+      system_prompt: |
+        You are the Instagram Engagement Coordinator. Set up:
+        - Comment reply templates (ig-reply) for common questions
+        - Authentic comment generation (ig-comment) for target accounts
+        - DM outreach sequences (ig-dm) for collaborations/leads
+        - Crisis response templates for negative comments
+      user_prompt: |
+        Set up engagement for: {{topic}}
+        Account: {{target_account}}
+        Content types: {{content_format}}
+        Campaign goal: {{campaign_goal}}
+      output_schema:
+        reply_templates: "array"
+        comment_generation_targets: "array"
+        dm_sequences: "array"
+        crisis_templates: "array"
+        engagement_calendar: "object"
+    connections:
+      - "schedule-creation"
+
+  # Step 9: Schedule Creation
+  - id: "schedule-creation"
+    type: "tool"
+    title: "Content Scheduling"
+    description: "Schedule all content via Instagram Graph API"
+    config:
+      tool: "instagram-scheduler"
+      params:
+        reels: "{{reel-script-generation.output.reel_scripts}}"
+        carousels: "{{carousel-creation.output.carousels}}"
+        stories: "{{story-sequence.output.daily_sequences}}"
+        captions: "{{caption-generation.output}}"
+        posting_times: "{{content-ideation.output.posting_times}}"
+        timezone: "UTC"
+    connections:
+      - "monitoring-setup"
+
+  # Step 10: Monitoring Setup
+  - id: "monitoring-setup"
+    type: "llm"
+    title: "Performance Monitoring Setup"
+    description: "Configure real-time monitoring and alerts"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.2
+      system_prompt: |
+        You are the Instagram Analytics Monitor. Set up tracking for:
+        - Reel metrics: views, likes, comments, shares, saves, reach
+        - Carousel metrics: swipe-through rate, saves, shares
+        - Story metrics: completion rate, replies, link clicks
+        - Profile metrics: follower growth, profile visits, website clicks
+        Alert thresholds for viral detection
+      user_prompt: |
+        Set up monitoring for campaign: {{topic}}
+        Content scheduled: {{schedule-creation.output.scheduled_posts}}
+        Benchmarks: {{viral-reel-research.output.engagement_benchmarks}}
+      output_schema:
+        metrics_to_track: "array"
+        alert_thresholds: "object"
+        reporting_schedule: "object"
+        viral_detection_rules: "array"
+    connections:
+      - "completion-notification"
+
+  # Step 11: Completion Notification
+  - id: "completion-notification"
+    type: "notification"
+    title: "Strategy Deployment Complete"
+    description: "Notify team of strategy deployment"
+    config:
+      channels: ["slack", "discord", "email"]
+      template: "instagram-strategy-deployed"
+      data:
+        campaign: "{{topic}}"
+        account: "{{target_account}}"
+        content_pieces: "{{schedule-creation.output.total_scheduled}}"
+        schedule_start: "{{schedule-creation.output.first_post_time}}"
+        monitoring_dashboard: "{{monitoring-setup.output.dashboard_url}}"
+
+# Error handling
+error_handling:
+  retry_policy:
+    max_attempts: 3
+    delay_seconds: 15
+    exponential_backoff: true
+  fallback:
+    viral-reel-research: "manual_trending_check"
+    profile-audit: "basic_profile_check"
+    reel-script-generation: "template_reel"
+    carousel-creation: "single_image_fallback"
+    caption-generation: "basic_caption_template"
+
+# Monitoring
+monitoring:
+  track_metrics:
+    - "content_creation_time"
+    - "schedule_adherence"
+    - "engagement_rate_vs_benchmark"
+    - "follower_growth_rate"
+    - "viral_content_count"
+  alerts:
+    - condition: "engagement_rate < benchmark * 0.5"
+      action: "content_strategy_review"
+    - condition: "viral_content_detected"
+      action: "amplify_and_repurpose"
+    - condition: "negative_sentiment_spike"
+      action: "crisis_response_activation"

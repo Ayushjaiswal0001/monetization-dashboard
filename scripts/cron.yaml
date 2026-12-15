@@ -1,0 +1,68 @@
+# Automated Content Generation Cron Jobs
+# Copy this to your crontab using: crontab scripts/cron.txt
+# Or use a task scheduler
+
+---
+# Daily tasks - run each once per day
+jobs:
+  # Morning content generation (7 AM UTC)
+  - name: "morning-content-generation"
+    schedule: "0 7 * * *"
+    command: "node scripts/auto-schedule.js"
+    description: "Generate morning content for all channels"
+
+  # Afternoon content generation (1 PM UTC)
+  - name: "afternoon-content-generation"
+    schedule: "0 13 * * *"
+    command: "node scripts/auto-schedule.js"
+    description: "Generate afternoon content for all channels"
+
+  # Evening content generation (7 PM UTC)
+  - name: "evening-content-generation"
+    schedule: "0 19 * * *"
+    command: "node scripts/auto-schedule.js"
+    description: "Generate evening content for all channels"
+
+  # Daily health check
+  - name: "swarm-health-check"
+    schedule: "*/30 * * * *"
+    command: "curl -s http://localhost:3000/api/swarm | grep -q 'success' || echo 'Swarm health check failed'"
+    description: "Verify swarm API is responding"
+
+  # Analytics data fetch (every hour)
+  - name: "fetch-analytics"
+    schedule: "0 * * * *"
+    command: "node scripts/fetch-analytics.js"
+    description: "Fetch latest analytics from all channels"
+
+  # Viral content discovery (every 2 hours)
+  - name: "discover-viral-content"
+    schedule: "0 */2 * * *"
+    command: "node scripts/viral-discovery.js"
+    description: "Find trending content in each channel niche"
+
+  # Weekly content planning (Sundays at 6 AM)
+  - name: "weekly-content-planning"
+    schedule: "0 6 * * 0"
+    command: "node scripts/weekly-planning.js"
+    description: "Generate weekly content calendar"
+---
+
+# Environment variables to set
+environment:
+  NEXT_PUBLIC_API_URL: "http://localhost:3002"
+  AGENT_REACH_API_KEY: "[set in deployment secrets]"
+  NODE_ENV: "production"
+
+# Required directories
+directories:
+  - "./content_storage"
+  - "./cache_storage"
+  - "./logs"
+
+# Setup instructions:
+# 1. Install cron: Install cron on your system
+# 2. Copy commands: crontab -e and paste the schedule lines
+# 3. Set environment: export the variables above
+# 4. Test manually: node scripts/auto-schedule.js
+# 5. Monitor logs: tail -f logs/scheduler.log

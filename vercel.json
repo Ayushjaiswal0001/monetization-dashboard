@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "builds": [
+    {
+      "src": "package.json",
+      "use": "@vercel/next",
+      "config": {
+        "includeFiles": ["public/**"]
+      }
+    }
+  ],
+  "outputDirectory": ".next",
+  "crons": [
+    {
+      "path": "/api/cron/weekly",
+      "schedule": "0 6 * * 0"
+    }
+  ]
+}

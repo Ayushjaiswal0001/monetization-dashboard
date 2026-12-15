@@ -1,0 +1,45 @@
+{
+  "name": "swarm-monitoring-dashboard",
+  "version": "1.0.0",
+  "description": "Localhost swarm monitoring dashboard for YouTube/Instagram automation agents",
+  "scripts": {
+    "dev": "next dev -p 3002",
+    "build": "next build",
+    "start": "next start -p 3002",
+    "test": "jest",
+    "server": "node server.js",
+    "dashboard": "concurrently \"npm run server\" \"npm run dev\"",
+    "deploy:railway": "node scripts/deploy-railway.js",
+    "deploy:vercel": "node scripts/deploy-vercel.js",
+    "deploy:github": "node scripts/deploy-github.js",
+    "deploy:render": "echo 'Deploy via Render.com dashboard'",
+    "deploy:fly": "flyctl deploy"
+  },
+  "dependencies": {
+    "clsx": "2.1.0",
+    "cors": "2.8.5",
+    "express": "4.18.2",
+    "lucide-react": "0.326.0",
+    "next": "14.2.4",
+    "next-themes": "^0.4.6",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "recharts": "2.12.7",
+    "socket.io": "4.7.5",
+    "socket.io-client": "4.7.5",
+    "tailwindcss": "3.4.0",
+    "ws": "8.14.0"
+  },
+  "devDependencies": {
+    "@types/node": "20.11.0",
+    "@types/react": "18.3.3",
+    "@types/react-dom": "18.3.0",
+    "@types/ws": "8.5.10",
+    "autoprefixer": "10.4.16",
+    "concurrently": "8.2.2",
+    "eslint": "8.57.0",
+    "eslint-config-next": "14.2.4",
+    "postcss": "8.4.38",
+    "typescript": "5.4.2"
+  }
+}

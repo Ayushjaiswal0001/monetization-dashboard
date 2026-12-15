@@ -1,0 +1,23 @@
+{
+  "$schema": "https://railway.app/railway.json.schema.json",
+  "build": {
+    "builder": "NPM_BUILD",
+    "command": "npm run build"
+  },
+  "deploy": {
+    "restartPolicy": "ALWAYS",
+    "healthCheckPath": "/api/health",
+    "numInstances": 1
+  },
+  "env": {
+    "NEXT_PUBLIC_API_URL": "https://${RAILWAY_STATIC_SITE_URL}",
+    "NODE_ENV": "production",
+    "PORT": "3002"
+  },
+  "plugins": {
+    "postgres": null
+  },
+  "service": {
+    "port": 3002
+  }
+}

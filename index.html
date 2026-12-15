@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agentic Swarm Monetization Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary-green: #00ff88;
+            --primary-green-dark: #00ccaa;
+            --dark-bg: #0a0f1c;
+            --dark-bg-card: #121827;
+            --dark-bg-secondary: #1a1f2e;
+            --text-primary: #e8eaf2;
+            --text-secondary: #a0aec0;
+            --accent-cyan: #00d4ff;
+            --success: #22c55e;
+            --warning: #f59e0b;
+            --error: #ef4444;
+            --border-radius: 12px;
+            --transition: all 0.3s ease;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --primary-green: #00ff88;
+                --primary-green-dark: #00ccaa;
+                --dark-bg: #0a0f1c;
+                --dark-bg-card: #121827;
+                --dark-bg-secondary: #1a1f2e;
+            }
+        }
+
+        @media (prefers-color-scheme: light) {
+            :root {
+                --primary-green: #00d47a;
+                --primary-green-dark: #00a870;
+                --dark-bg: #f8fafc;
+                --dark-bg-card: #ffffff;
+                --dark-bg-secondary: #f1f5f9;
+                --text-primary: #1e293b;
+                --text-secondary: #64748b;
+            }
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, var(--dark-bg) 0%, #121c2b 100%);
+            color: var(--text-primary);
+            min-height: 100vh;
+            padding: 20px;
+            line-height: 1.6;
+        }
+
+        body.light {
+            background: linear-gradient(135deg, var(--dark-bg) 0%, #f1f5f9 100%);
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: var(--dark-bg-card);
+            border-radius: var(--border-radius);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        header.light {
+            background: var(--dark-bg);
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-icon {
+            width: 40px;
+            height: 40px;
+            background: var(--primary-green);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--dark-bg);
+        }
+
+        .logo-text {
+            font-size: 24px;
+            font-weight: 700;
+            background: linear-gradient(90deg, var(--primary-green), var(--accent-cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            background: var(--dark-bg-secondary);
+            border-radius: 20px;
+            font-size: 14px;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            background: var(--success);
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .card {
+            background: var(--dark-bg-card);
+            border-radius: var(--border-radius);
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            transition: var(--transition);
+        }
+
+        .card.light {
+            background: var(--dark-bg);
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .agent-card {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .agent-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+            transition: 0.5s;
+        }
+
+        .agent-card.active::before {
+            left: 100%;
+        }
+
+        .agent-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .agent-name {
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .agent-status {
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .agent-status.running {
+            background: rgba(34, 197, 94, 0.2);
+            color: var(--success);
+        }
+
+        .agent-status.stopped {
+            background: rgba(239, 68, 68, 0.2);
+            color: var(--error);
+        }
+
+        .agent-status.idle {
+            background: rgba(245, 158, 11, 0.2);
+            color: var(--warning);
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+
+        .metric {
+            background: var(--dark-bg-secondary);
+            padding: 12px;
+            border-radius: 8px;
+        }
+
+        .metric-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--primary-green);
+            margin-bottom: 4px;
+        }
+
+        .metric-label {
+            font-size: 12px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .metric-trend {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            margin-top: 8px;
+            font-size: 12px;
+        }
+
+        .trend-positive {
+            color: var(--success);
+        }
+
+        .trend-negative {
+            color: var(--error);
+        }
+
+        .control-panel {
+            background: var(--dark-bg-card);
+            border-radius: var(--border-radius);
+            padding: 20px;
+            margin-bottom: 20px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .control-panel.light {
+            background: var(--dark-bg);
+        }
+
+        .panel-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-right: auto;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-primary {
+            background: var(--primary-green);
+            color: var(--dark-bg);
+        }
+
+        .btn-primary:hover {
+            background: var(--primary-green-dark);
+            transform: translateY(-1px);
+        }
+
+        .btn-outline {
+            background: transparent;
+            border: 1px solid var(--dark-bg-secondary);
+            color: var(--text-primary);
+        }
+
+        .btn-outline:hover {
+            background: var(--dark-bg-secondary);
+        }
+
+        .btn-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .queue-card {
+            grid-column: span 2;
+        }
+
+        .queue-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .queue-stats {
+            display: flex;
+            gap: 24px;
+            margin-bottom: 16px;
+        }
+
+        .queue-stat {
+            text-align: center;
+        }
+
+        .queue-stat-value {
+            font-size: 28px;
+            font-weight: 700;
+            color: var(--primary-green);
+        }
+
+        .queue-stat-label {
+            font-size: 12px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+        }
+
+        .task-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px;
+            background: var(--dark-bg-secondary);
+            border-radius: 8px;
+            margin-bottom: 8px;
+            transition: var(--transition);
+        }
+
+        .task-item:hover {
+            background: var(--dark-bg-card);
+        }
+
+        .task-item.completed {
+            opacity: 0.7;
+        }
+
+        .task-info {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .task-title {
+            font-weight: 500;
+        }
+
+        .task-agent {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .task-status {
+            font-size: 12px;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: 500;
+        }
+
+        .status-pending {
+            background: rgba(245, 158, 11, 0.2);
+            color: var(--warning);
+        }
+
+        .status-processing {
+            background: rgba(0, 212, 255, 0.2);
+            color: var(--accent-cyan);
+        }
+
+        .status-done {
+            background: rgba(34, 197, 94, 0.2);
+            color: var(--success);
+        }
+
+        .metric-chart {
+            height: 120px;
+            display: flex;
+            align-items: flex-end;
+            gap: 4px;
+            padding: 10px 0;
+        }
+
+        .chart-bar {
+            flex: 1;
+            background: var(--primary-green);
+            border-radius: 4px 4px 0 0;
+            min-height: 4px;
+            transition: height 0.3s ease;
+            opacity: 0.7;
+        }
+
+        .chart-bar:hover {
+            opacity: 1;
+        }
+
+        .progress-ring {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            position: relative;
+            margin-bottom: 12px;
+        }
+
+        .progress-circle {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            stroke-width: 8;
+            fill: none;
+            stroke: var(--dark-bg-secondary);
+            stroke-dasharray: 188.5;
+            stroke-dashoffset: 188.5;
+            transition: stroke-dashoffset 0.5s ease;
+        }
+
+        .progress-fill {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            stroke-width: 8;
+            fill: none;
+            stroke: var(--primary-green);
+            stroke-dasharray: 188.5;
+            stroke-dashoffset: 188.5;
+            transition: stroke-dashoffset 0.5s ease;
+            transform: rotate(-90deg);
+            transform-origin: center;
+        }
+
+        .socket-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .socket-connected {
+            color: var(--success);
+        }
+
+        .socket-disconnected {
+            color: var(--error);
+        }
+
+        .socket-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+
+        .socket-dot.connected {
+            background: var(--success);
+            box-shadow: 0 0 8px var(--success);
+        }
+
+        .socket-dot.disconnected {
+            background: var(--error);
+        }
+
+        @media (max-width: 768px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .card {
+                margin-bottom: 16px;
+            }
+
+            .queue-card {
+                grid-column: span 1;
+            }
+
+            header {
+                flex-direction: column;
+                gap: 16px;
+                text-align: center;
+            }
+
+            .control-panel {
+                flex-direction: column;
+                align-items: stretch;
+            }
+        }
+
+        @media (max-width: 480px) {
+            body {
+                padding: 10px;
+            }
+
+            .card {
+                padding: 15px;
+            }
+
+            .metrics-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .metric-value {
+                font-size: 20px;
+            }
+
+            .btn {
+                width: 100%;
+                justify-content: center;
+            }
+        }
+
+        .theme-toggle {
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 18px;
+            color: var(--text-secondary);
+        }
+
+        .loading {
+            opacity: 0.6;
+            pointer-events: none;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid var(--dark-bg-secondary);
+            border-radius: 50%;
+            border-top-color: var(--primary-green);
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="logo">
+                <div class="logo-icon">M</div>
+                <div class="logo-text">Monetization Swarm</div>
+            </div>
+            <div class="status-indicator">
+                <span class="socket-dot connected" id="socketDot"></span>
+                <span id="socketStatus" class="socket-status socket-connected">Connected</span>
+            </div>
+        </header>
+
+        <div class="control-panel">
+            <span class="panel-title">Control Panel</span>
+            <button class="btn btn-primary" id="startAllBtn">
+                <span>▶</span> Start All Agents
+            </button>
+            <button class="btn btn-outline" id="stopAllBtn">
+                <span>■</span> Stop All
+            </button>
+            <button class="btn btn-outline" id="refreshBtn">
+                <span>↻</span> Refresh
+            </button>
+            <div class="theme-toggle" id="themeToggle" title="Toggle Light/Dark Theme">
+                ☀︎
+            </div>
+        </div>
+
+        <div class="main-grid">
+            <div class="card agent-card" id="youtubeAuditorCard">
+                <div class="agent-header">
+                    <span class="agent-name">YouTube Auditor</span>
+                    <span class="agent-status running" id="youtubeAuditorStatus">Running</span>
+                </div>
+                <div class="metrics-grid">
+                    <div class="metric">
+                        <div class="metric-value" id="youtubeRetention">87%</div>
+                        <div class="metric-label">Retention Rate</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="youtubeHookScore">92</div>
+                        <div class="metric-label">Hook Score</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="youtubeQuality">8.5</div>
+                        <div class="metric-label">Quality Score</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="youtubeViralMul">3.2x</div>
+                        <div class="metric-label">Viral Multiplier</div>
+                    </div>
+                </div>
+                <div class="metric-chart" id="youtubeChart"></div>
+            </div>
+
+            <div class="card agent-card" id="youtubeViralCard">
+                <div class="agent-header">
+                    <span class="agent-name">YouTube Viral</span>
+                    <span class="agent-status stopped" id="youtubeViralStatus">Stopped</span>
+                </div>
+                <div class="metrics-grid">
+                    <div class="metric">
+                        <div class="metric-value" id="youtubeViralGrowth">1.2k</div>
+                        <div class="metric-label">Follower Growth</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="youtubeViralViews">89k</div>
+                        <div class="metric-label">Total Views</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="youtubeViralRate">12.4%</div>
+                        <div class="metric-label">Viral Rate</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="youtubeTrend">↑</div>
+                        <div class="metric-label trend-positive">Positive Trend</div>
+                    </div>
+                </div>
+                <div class="metric-chart" id="youtubeViralChart"></div>
+            </div>
+
+            <div class="card agent-card" id="contentGeneratorCard">
+                <div class="agent-header">
+                    <span class="agent-name">Content Generator</span>
+                    <span class="agent-status idle" id="contentGeneratorStatus">Idle</span>
+                </div>
+                <div class="metrics-grid">
+                    <div class="metric">
+                        <div class="metric-value" id="contentGenerated">42</div>
+                        <div class="metric-label">Videos Generated</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="contentWords">128k</div>
+                        <div class="metric-label">Words Written</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="contentScripts">18</div>
+                        <div class="metric-label">Scripts Ready</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="contentSpeed">2.3</div>
+                        <div class="metric-label">Speed (min/video)</div>
+                    </div>
+                </div>
+                <div class="metric-chart" id="contentChart"></div>
+            </div>
+
+            <div class="card agent-card" id="instagramAuditorCard">
+                <div class="agent-header">
+                    <span class="agent-name">Instagram Auditor</span>
+                    <span class="agent-status stopped" id="instagramAuditorStatus">Stopped</span>
+                </div>
+                <div class="metrics-grid">
+                    <div class="metric">
+                        <div class="metric-value" id="instagramEngagement">4.8%</div>
+                        <div class="metric-label">Engagement</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="instagramReach">3.4k</div>
+                        <div class="metric-label">Reach</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="instagramImpressions">12.1k</div>
+                        <div class="metric-label">Impressions</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="instagramQuality">7.9</div>
+                        <div class="metric-label">Quality Score</div>
+                    </div>
+                </div>
+                <div class="metric-chart" id="instagramChart"></div>
+            </div>
+
+            <div class="card agent-card" id="scriptWriterCard">
+                <div class="agent-header">
+                    <span class="agent-name">Script Writer</span>
+                    <span class="agent-status idle" id="scriptWriterStatus">Idle</span>
+                </div>
+                <div class="metrics-grid">
+                    <div class="metric">
+                        <div class="metric-value" id="scriptWords">3.2k</div>
+                        <div class="metric-label">Words/Hour</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="scriptLines">45</div>
+                        <div class="metric-label">Lines/Script</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="scriptHook">94%</div>
+                        <div class="metric-label">Hook Success</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="scriptPacing">91%</div>
+                        <div class="metric-label">Pacing Score</div>
+                    </div>
+                </div>
+                <div class="metric-chart" id="scriptChart"></div>
+            </div>
+
+            <div class="card agent-card" id="seoOptimizerCard">
+                <div class="agent-header">
+                    <span class="agent-name">SEO Optimizer</span>
+                    <span class="agent-status stopped" id="seoOptimizerStatus">Stopped</span>
+                </div>
+                <div class="metrics-grid">
+                    <div class="metric">
+                        <div class="metric-value" id="seoRankings">18</div>
+                        <div class="metric-label">Top 10 Rankings</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="seoTraffic">2.4k</div>
+                        <div class="metric-label">SEO Traffic</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="seoKeywords">127</div>
+                        <div class="metric-label">Keywords</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="seoCTR">8.7%</div>
+                        <div class="metric-label">CTR</div>
+                    </div>
+                </div>
+                <div class="metric-chart" id="seoChart"></div>
+            </div>
+
+            <div class="card queue-card">
+                <div class="queue-header">
+                    <h3>Task Queue</h3>
+                    <div class="queue-stats">
+                        <div class="queue-stat">
+                            <div class="queue-stat-value" id="queuePending">3</div>
+                            <div class="queue-stat-label">Pending</div>
+                        </div>
+                        <div class="queue-stat">
+                            <div class="queue-stat-value" id="queueCompleted">24</div>
+                            <div class="queue-stat-label">Completed</div>
+                        </div>
+                    </div>
+                </div>
+                <div id="taskList">
+                    <div class="task-item">
+                        <div class="task-info">
+                            <span class="task-title">Analyze latest YouTube analytics</span>
+                            <span class="task-agent">YouTube Auditor</span>
+                        </div>
+                        <span class="task-status status-pending">Pending</span>
+                    </div>
+                    <div class="task-item">
+                        <div class="task-info">
+                            <span class="task-title">Generate script for viral video idea</span>
+                            <span class="task-agent">Script Writer</span>
+                        </div>
+                        <span class="task-status status-processing">Processing</span>
+                    </div>
+                    <div class="task-item completed">
+                        <div class="task-info">
+                            <span class="task-title">SEO optimization for video #18</span>
+                            <span class="task-agent">SEO Optimizer</span>
+                        </div>
+                        <span class="task-status status-done">Done</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Data structures
+        const agents = {
+            youtubeAuditor: { name: 'YouTube Auditor', status: 'running', metrics: {} },
+            youtubeViral: { name: 'YouTube Viral', status: 'stopped', metrics: {} },
+            contentGenerator: { name: 'Content Generator', status: 'idle', metrics: {} },
+            instagramAuditor: { name: 'Instagram Auditor', status: 'stopped', metrics: {} },
+            scriptWriter: { name: 'Script Writer', status: 'idle', metrics: {} },
+            seoOptimizer: { name: 'SEO Optimizer', status: 'stopped', metrics: {} }
+        };
+
+        const tasks = [];
+        let ws = null;
+        let theme = 'dark';
+
+        // Initialize dashboard
+        function initDashboard() {
+            updateTheme();
+            generateCharts();
+            setupEventListeners();
+            connectWebSocket();
+            loadInitialData();
+        }
+
+        // WebSocket connection
+        function connectWebSocket() {
+            const socketUrl = 'ws://localhost:3001/ws';
+
+            try {
+                ws = new WebSocket(socketUrl);
+
+                ws.onopen = function() {
+                    updateSocketStatus(true);
+                };
+
+                ws.onmessage = function(event) {
+                    const data = JSON.parse(event.data);
+                    handleWebSocketMessage(data);
+                };
+
+                ws.onclose = function() {
+                    updateSocketStatus(false);
+                    setTimeout(connectWebSocket, 3000);
+                };
+
+                ws.onerror = function(error) {
+                    console.error('WebSocket error:', error);
+                    updateSocketStatus(false);
+                };
+            } catch (e) {
+                console.error('WebSocket connection failed:', e);
+                updateSocketStatus(false);
+            }
+        }
+
+        function updateSocketStatus(connected) {
+            const dot = document.getElementById('socketDot');
+            const status = document.getElementById('socketStatus');
+
+            if (connected) {
+                dot.className = 'socket-dot connected';
+                status.className = 'socket-status socket-connected';
+                status.textContent = 'Connected';
+            } else {
+                dot.className = 'socket-dot disconnected';
+                status.className = 'socket-status socket-disconnected';
+                status.textContent = 'Disconnected';
+            }
+        }
+
+        function handleWebSocketMessage(data) {
+            if (data.type === 'agentStatus') {
+                updateAgentStatus(data.agent, data.status, data.metrics);
+            } else if (data.type === 'taskUpdate') {
+                updateTask(data.task);
+            } else if (data.type === 'metricsSnapshot') {
+                updateAllMetrics(data.metrics);
+            }
+        }
+
+        // Agent status updates
+        function updateAgentStatus(agentId, status, metrics = {}) {
+            const agent = agents[agentId];
+            if (!agent) return;
+
+            agent.status = status;
+            agent.metrics = {...agent.metrics, ...metrics};
+
+            const card = document.getElementById(agentId + 'Card');
+            const statusEl = document.getElementById(agentId + 'Status');
+
+            if (statusEl) {
+                statusEl.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+                statusEl.className = 'agent-status ' + status;
+            }
+
+            if (card) {
+                card.classList.add('active');
+            }
+
+            // Update metrics display
+            updateAgentMetrics(agentId, metrics);
+        }
+
+        function updateAgentMetrics(agentId, metrics) {
+            const metricMap = {
+                youtubeAuditor: {
+                    'retention': 'youtubeRetention',
+                    'hookScore': 'youtubeHookScore',
+                    'quality': 'youtubeQuality',
+                    'viralMultiplier': 'youtubeViralMul'
+                },
+                youtubeViral: {
+                    'followerGrowth': 'youtubeViralGrowth',
+                    'totalViews': 'youtubeViralViews',
+                    'viralRate': 'youtubeViralRate'
+                },
+                contentGenerator: {
+                    'videosGenerated': 'contentGenerated',
+                    'wordsWritten': 'contentWords',
+                    'scriptsReady': 'contentScripts',
+                    'speed': 'contentSpeed'
+                },
+                instagramAuditor: {
+                    'engagement': 'instagramEngagement',
+                    'reach': 'instagramReach',
+                    'impressions': 'instagramImpressions',
+                    'quality': 'instagramQuality'
+                },
+                scriptWriter: {
+                    'wordsPerHour': 'scriptWords',
+                    'linesPerScript': 'scriptLines',
+                    'hookSuccess': 'scriptHook',
+                    'pacingScore': 'scriptPacing'
+                },
+                seoOptimizer: {
+                    'topRankings': 'seoRankings',
+                    'seoTraffic': 'seoTraffic',
+                    'keywords': 'seoKeywords',
+                    'ctr': 'seoCTR'
+                }
+            };
+
+            const map = metricMap[agentId];
+            if (!map) return;
+
+            for (const [metric, elementId] of Object.entries(map)) {
+                const el = document.getElementById(elementId);
+                if (el && metrics[metric] !== undefined) {
+                    el.textContent = formatMetricValue(metric, metrics[metric]);
+                }
+            }
+
+            // Update chart
+            if (metrics.chartData) {
+                updateChart(agentId, metrics.chartData);
+            }
+        }
+
+        function formatMetricValue(metric, value) {
+            if (typeof value === 'number') {
+                if (metric.includes('rate') || metric.includes('percentage')) {
+                    return value.toFixed(1) + '%';
+                }
+                if (metric.includes('multiplier') || metric.includes('ctr')) {
+                    return value.toFixed(1) + 'x';
+                }
+                if (metric.includes('growth') || metric.includes('views') || metric.includes('traffic')) {
+                    if (value >= 1000) {
+                        return (value / 1000).toFixed(1) + 'k';
+                    }
+                }
+                return value.toLocaleString();
+            }
+            return value;
+        }
+
+        // Chart generation
+        function generateCharts() {
+            const charts = {
+                youtubeAuditor: [45, 52, 48, 61, 55, 67, 72, 68, 74, 87],
+                youtubeViral: [2, 3, 4, 5, 6, 7, 8, 9, 10, 12],
+                contentGenerator: [15, 18, 22, 25, 28, 32, 35, 38, 40, 42],
+                instagramAuditor: [50, 52, 55, 58, 60, 63, 65, 67, 69, 75],
+                scriptWriter: [60, 65, 70, 72, 75, 78, 80, 82, 85, 90],
+                seoOptimizer: [5, 8, 10, 12, 14, 16, 18, 19, 20, 22]
+            };
+
+            for (const [agentId, data] of Object.entries(charts)) {
+                updateChart(agentId, data);
+            }
+        }
+
+        function updateChart(agentId, data) {
+            const chartEl = document.getElementById(agentId + 'Chart');
+            if (!chartEl) return;
+
+            const maxVal = Math.max(...data);
+            chartEl.innerHTML = '';
+
+            data.forEach((value, index) => {
+                const bar = document.createElement('div');
+                bar.className = 'chart-bar';
+                bar.style.height = (value / maxVal) * 100 + '%';
+                chartEl.appendChild(bar);
+            });
+        }
+
+        // Task management
+        function updateTask(task) {
+            const taskEl = document.getElementById(task.id + 'Task');
+            if (taskEl) {
+                taskEl.querySelector('.task-status').className = 'task-status ' + task.statusClass;
+                taskEl.querySelector('.task-status').textContent = task.status;
+            }
+        }
+
+        function updateTaskQueue(pending, completed) {
+            document.getElementById('queuePending').textContent = pending;
+            document.getElementById('queueCompleted').textContent = completed;
+        }
+
+        // Control panel functions
+        function setupEventListeners() {
+            document.getElementById('startAllBtn').addEventListener('click', startAllAgents);
+            document.getElementById('stopAllBtn').addEventListener('click', stopAllAgents);
+            document.getElementById('refreshBtn').addEventListener('click', refreshData);
+            document.getElementById('themeToggle').addEventListener('click', toggleTheme);
+        }
+
+        function startAllAgents() {
+            const agentIds = Object.keys(agents);
+            agentIds.forEach(id => {
+                sendAgentCommand(id, 'start');
+            });
+        }
+
+        function stopAllAgents() {
+            const agentIds = Object.keys(agents);
+            agentIds.forEach(id => {
+                sendAgentCommand(id, 'stop');
+            });
+        }
+
+        function refreshData() {
+            fetch('/api/metrics')
+                .then(res => res.json())
+                .then(data => updateAllMetrics(data.metrics))
+                .catch(console.error);
+        }
+
+        function sendAgentCommand(agentId, command) {
+            fetch('/api/agents/' + agentId + '/' + command, {
+                method: 'POST'
+            })
+            .then(res => res.json())
+            .then(() => {
+                console.log('Command sent:', command, 'to', agentId);
+            })
+            .catch(console.error);
+        }
+
+        function toggleTheme() {
+            theme = theme === 'dark' ? 'light' : 'dark';
+            document.body.className = theme;
+            document.querySelector('.card').classList.toggle('light');
+            document.querySelector('.card').classList.remove('light');
+            document.getElementById('themeToggle').textContent = theme === 'dark' ? '☀︎' : '☾';
+            localStorage.setItem('theme', theme);
+        }
+
+        function updateTheme() {
+            const savedTheme = localStorage.getItem('theme') || 'dark';
+            theme = savedTheme;
+            if (theme === 'light') {
+                document.body.classList.add('light');
+            }
+        }
+
+        // Load initial data
+        function loadInitialData() {
+            fetch('/api/snapshot')
+                .then(res => res.json())
+                .then(data => {
+                    updateAllMetrics(data.metrics);
+                    updateTaskQueue(data.queue.pending, data.queue.completed);
+                })
+                .catch(() => {
+                    // Use simulated data if server not available
+                    console.log('Using simulated data');
+                    fetchSimulatedData();
+                });
+        }
+
+        function fetchSimulatedData() {
+            const metrics = {
+                youtubeAuditor: {
+                    retention: 87,
+                    hookScore: 92,
+                    quality: 8.5,
+                    viralMultiplier: 3.2
+                },
+                youtubeViral: {
+                    followerGrowth: 1200,
+                    totalViews: 89000,
+                    viralRate: 12.4
+                },
+                contentGenerator: {
+                    videosGenerated: 42,
+                    wordsWritten: 128000,
+                    scriptsReady: 18,
+                    speed: 2.3
+                },
+                instagramAuditor: {
+                    engagement: 4.8,
+                    reach: 3400,
+                    impressions: 12100,
+                    quality: 7.9
+                },
+                scriptWriter: {
+                    wordsPerHour: 3200,
+                    linesPerScript: 45,
+                    hookSuccess: 94,
+                    pacingScore: 91
+                },
+                seoOptimizer: {
+                    topRankings: 18,
+                    seoTraffic: 2400,
+                    keywords: 127,
+                    ctr: 8.7
+                }
+            };
+
+            for (const [agentId, data] of Object.entries(metrics)) {
+                updateAllMetrics({[agentId]: data});
+            }
+        }
+
+        function updateAllMetrics(metrics) {
+            for (const [agentId, data] of Object.entries(metrics)) {
+                updateAgentMetrics(agentId, data);
+            }
+        }
+
+        // Initialize on load
+        document.addEventListener('DOMContentLoaded', initDashboard);
+    </script>
+</body>
+</html>

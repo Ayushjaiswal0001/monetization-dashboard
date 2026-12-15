@@ -1,0 +1,111 @@
+{
+  "batch_id": "batch_20261212_1",
+  "generated_at": "2026-12-12T09:20:24.737143",
+  "platform": "youtube",
+  "count": 8,
+  "topics": [
+    {
+      "title": "What happens if you never share your toys?",
+      "description": "A Deep Dive 3D style explainer about sharing and friendship",
+      "style": "deep-dive",
+      "moral": "Sharing makes friendships stronger",
+      "duration": 45,
+      "hooks": [
+        "What happens if you NEVER share your toys?",
+        "Would you lose ALL your friends?",
+        "The secret power of sharing is shocking"
+      ]
+    },
+    {
+      "title": "How did one bakery change London forever?",
+      "description": "A Paper Atlas style history story about the Great Fire",
+      "style": "paper-atlas",
+      "moral": "Small mistakes can have big consequences",
+      "duration": 60,
+      "hooks": [
+        "How one bakery BURNED DOWN LONDON",
+        "The story starts with a single loaf...",
+        "London's biggest disaster came from bread"
+      ]
+    },
+    {
+      "title": "What if the power went out for 3 days?",
+      "description": "A Stick Story survival guide for kids",
+      "style": "stick-story",
+      "moral": "Being prepared helps you stay safe",
+      "duration": 30,
+      "hooks": [
+        "What if the POWER GOES OUT for 3 DAYS?",
+        "You won't believe what happens next...",
+        "Survival secrets when the lights go out"
+      ]
+    },
+    {
+      "title": "The girl who was mailed to grandma",
+      "description": "A Tall Tale 3D funny true story",
+      "style": "tall-tale",
+      "moral": "Family adventures can be unexpected",
+      "duration": 50,
+      "hooks": [
+        "Grandma got MAILED in the mail!",
+        "This true story will amaze you",
+        "The weirdest delivery ever happened"
+      ]
+    },
+    {
+      "title": "What happens if you swallow a gum?",
+      "description": "An Inside Out style x-ray explainer",
+      "style": "inside-out",
+      "moral": "Sometimes our bodies surprise us",
+      "duration": 40,
+      "hooks": [
+        "What happens if you SWALLOW gum?",
+        "Your stomach does something SHOCKING",
+        "The truth about chewing gum digestion"
+      ]
+    },
+    {
+      "title": "The mysterious man who jumped from a plane",
+      "description": "A Night File 3D unsolved mystery",
+      "style": "night-file",
+      "moral": "Some questions don't have easy answers",
+      "duration": 55,
+      "hooks": [
+        "The MAN WHO JUMPED FROM A PLANE",
+        "D.B. Cooper's secret is uncovered",
+        "The wildest mystery in aviation history"
+      ]
+    },
+    {
+      "title": "How ants colonize the world",
+      "description": "A Deep Dive 3D science explainer",
+      "style": "deep-dive",
+      "moral": "Small creatures can achieve big things",
+      "duration": 45,
+      "hooks": [
+        "How ANTS RULE THE WORLD",
+        "Their colonization strategy is genius",
+        "The insect empire you never knew existed"
+      ]
+    },
+    {
+      "title": "What if volcanoes stopped erupting?",
+      "description": "A Deep Dive 3D what-if scenario",
+      "style": "deep-dive",
+      "moral": "Sometimes danger shapes our world",
+      "duration": 40,
+      "hooks": [
+        "What if VOLCANOES STOPPED erupting?",
+        "Earth would change in 3 shocking ways",
+        "The surprising role of volcanoes"
+      ]
+    }
+  ],
+  "output_format": "script.json + media assets",
+  "next_steps": [
+    "Run faceless-shorts skill with topic title",
+    "Generate voiceovers with Kokoro voice",
+    "Create word-synced captions with Whisper",
+    "Render MP4 using headless Chrome + ffmpeg"
+  ]
+}

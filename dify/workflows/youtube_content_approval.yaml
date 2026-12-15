@@ -1,0 +1,319 @@
+# YouTube Content Approval Pipeline Workflow
+# Dify Workflow Definition for YouTube content creation and approval
+
+version: "1.0"
+name: "YouTube Content Approval Pipeline"
+description: "Automated workflow for YouTube content creation, review, and approval pipeline"
+
+# Trigger configuration
+trigger:
+  type: "webhook"
+  endpoint: "/youtube/content-approval"
+  method: "POST"
+  headers:
+    - "Content-Type: application/json"
+    - "Authorization: Bearer {{DIFY_API_KEY}}"
+
+# Input parameters
+inputs:
+  - name: "topic"
+    type: "string"
+    required: true
+    description: "Video topic or idea"
+  - name: "target_channel"
+    type: "string"
+    default: "NatkhatToons-n5"
+    description: "Target YouTube channel"
+  - name: "content_type"
+    type: "select"
+    options: ["long-form", "shorts", "live-stream"]
+    default: "long-form"
+    description: "Type of YouTube content"
+  - name: "priority"
+    type: "select"
+    options: ["low", "medium", "high", "urgent"]
+    default: "medium"
+    description: "Content priority level"
+  - name: "deadline"
+    type: "datetime"
+    required: false
+    description: "Content deadline"
+
+# Workflow nodes
+nodes:
+  # Step 1: Topic Analysis & Viral Check
+  - id: "viral-analysis"
+    type: "llm"
+    title: "Viral Content Analysis"
+    description: "Analyze topic for viral potential using yt-viral agent"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.3
+      system_prompt: |
+        You are the YouTube Viral Detector agent. Analyze the given topic for viral potential.
+        Check against current trending topics, competitor content, and historical viral patterns.
+        Return: viral_score (0-100), trending_keywords, competitor_analysis, recommended_hooks
+      user_prompt: |
+        Analyze this YouTube topic for viral potential: {{topic}}
+        Channel: {{target_channel}}
+        Content type: {{content_type}}
+      output_schema:
+        viral_score: "number"
+        trending_keywords: "array"
+        competitor_analysis: "object"
+        recommended_hooks: "array"
+        should_proceed: "boolean"
+    connections:
+      - "content-planning"
+
+  # Step 2: Content Planning
+  - id: "content-planning"
+    type: "llm"
+    title: "Content Planning"
+    description: "Generate content plan using yt-plan agent"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.4
+      system_prompt: |
+        You are the YouTube Planner agent. Create a comprehensive content plan based on the viral analysis.
+        Include: content structure, target audience, publishing schedule, SEO strategy.
+      user_prompt: |
+        Create a content plan for: {{topic}}
+        Viral analysis: {{viral-analysis.output}}
+        Channel: {{target_channel}}
+      output_schema:
+        content_structure: "object"
+        target_audience: "object"
+        publishing_schedule: "object"
+        seo_strategy: "object"
+        estimated_performance: "object"
+    connections:
+      - "script-generation"
+
+  # Step 3: Script Generation
+  - id: "script-generation"
+    type: "llm"
+    title: "Script Generation"
+    description: "Generate full script with viral hooks using yt-script agent"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.5
+      system_prompt: |
+        You are the YouTube Script Writer agent. Write a complete, engaging script with:
+        - Multiple hook options (21 formulas)
+        - Retention beats marked
+        - Clear call-to-actions
+        - Chapter timestamps
+      user_prompt: |
+        Write a YouTube script for: {{topic}}
+        Content plan: {{content-planning.output}}
+        Viral hooks from analysis: {{viral-analysis.output.recommended_hooks}}
+      output_schema:
+        script: "string"
+        hooks: "array"
+        retention_beats: "array"
+        chapters: "array"
+        cta_points: "array"
+        word_count: "number"
+        estimated_duration: "number"
+    connections:
+      - "seo-optimization"
+      - "thumbnail-design"
+
+  # Step 4: SEO Optimization (parallel)
+  - id: "seo-optimization"
+    type: "llm"
+    title: "SEO Optimization"
+    description: "Optimize title, description, tags using yt-seo agent"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.3
+      system_prompt: |
+        You are the YouTube SEO Optimizer. Create SEO-optimized metadata:
+        - Title (under 60 chars, high CTR)
+        - Description (first 125 chars critical)
+        - Tags (500 chars max)
+        - Hashtags (3-5)
+        - Target keywords
+      user_prompt: |
+        Optimize SEO for: {{topic}}
+        Script: {{script-generation.output.script}}
+        Channel: {{target_channel}}
+      output_schema:
+        title: "string"
+        description: "string"
+        tags: "array"
+        hashtags: "array"
+        target_keywords: "array"
+        seo_score: "number"
+    connections:
+      - "content-review"
+
+  # Step 5: Thumbnail Design (parallel)
+  - id: "thumbnail-design"
+    type: "llm"
+    title: "Thumbnail & Title Design"
+    description: "Design thumbnail concepts using yt-package agent"
+    config:
+      model: "gpt-4-vision"
+      temperature: 0.4
+      system_prompt: |
+        You are the YouTube Thumbnail Designer. Create thumbnail concepts:
+        - 3-5 visual concepts with descriptions
+        - Text overlay suggestions
+        - Color psychology
+        - A/B test variations
+      user_prompt: |
+        Design thumbnails for: {{topic}}
+        Script highlights: {{script-generation.output.retention_beats}}
+        SEO title: {{seo-optimization.output.title}}
+      output_schema:
+        concepts: "array"
+        text_overlays: "array"
+        color_scheme: "object"
+        ab_test_variations: "array"
+    connections:
+      - "content-review"
+
+  # Step 6: Content Review & Approval
+  - id: "content-review"
+    type: "human-review"
+    title: "Content Review & Approval"
+    description: "Human review checkpoint for content approval"
+    config:
+      reviewers: ["content-manager", "creative-director"]
+      approval_required: 2
+      timeout_hours: 24
+      fields_to_review:
+        - "script-generation.output.script"
+        - "seo-optimization.output"
+        - "thumbnail-design.output"
+      approval_criteria:
+        - "Brand alignment"
+        - "Content quality"
+        - "SEO optimization"
+        - "Thumbnail appeal"
+    connections:
+      - "approval-check"
+
+  # Step 7: Approval Check
+  - id: "approval-check"
+    type: "condition"
+    title: "Approval Decision"
+    description: "Check if content is approved"
+    config:
+      condition: "{{content-review.output.approved}} == true"
+      true_branch: "chapter-generation"
+      false_branch: "revision-request"
+
+  # Step 8: Chapter Generation (if approved)
+  - id: "chapter-generation"
+    type: "llm"
+    title: "Chapter Generation"
+    description: "Generate YouTube chapters using yt-chapters agent"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.2
+      system_prompt: |
+        You are the YouTube Chapter Creator. Generate accurate chapters from script.
+        Follow YouTube chapter guidelines (min 10 seconds, descriptive titles).
+      user_prompt: |
+        Generate chapters for: {{script-generation.output.script}}
+        Retention beats: {{script-generation.output.retention_beats}}
+      output_schema:
+        chapters: "array"
+        timestamps: "array"
+    connections:
+      - "faceless-video-generation"
+
+  # Step 9: Faceless Video Generation (optional, parallel)
+  - id: "faceless-video-generation"
+    type: "tool"
+    title: "Faceless Video Generation"
+    description: "Generate faceless video using faceless-shorts agent"
+    config:
+      tool: "faceless-shorts"
+      params:
+        script: "{{script-generation.output.script}}"
+        style: "Deep Dive 3D"
+        voice: "narrator"
+        duration: "{{script-generation.output.estimated_duration}}"
+    connections:
+      - "audit-scheduling"
+
+  # Step 10: Revision Request (if rejected)
+  - id: "revision-request"
+    type: "notification"
+    title: "Revision Request"
+    description: "Notify team of required revisions"
+    config:
+      channels: ["slack", "email"]
+      template: "revision-request"
+      data:
+        topic: "{{topic}}"
+        feedback: "{{content-review.output.feedback}}"
+        revision_count: "{{content-review.output.revision_count}}"
+    connections: []
+
+  # Step 11: Audit Scheduling
+  - id: "audit-scheduling"
+    type: "llm"
+    title: "Post-Publish Audit Scheduling"
+    description: "Schedule performance audit using yt-audit agent"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.2
+      system_prompt: |
+        You are the YouTube Channel Auditor. Schedule post-publish audits at:
+        - 1 hour (initial traction)
+        - 24 hours (first day performance)
+        - 7 days (week performance)
+        - 30 days (month performance)
+      user_prompt: |
+        Schedule audits for: {{topic}}
+        Publishing date: {{content-planning.output.publishing_schedule.publish_date}}
+      output_schema:
+        audit_schedule: "array"
+        key_metrics_to_track: "array"
+    connections:
+      - "notification"
+
+  # Step 12: Final Notification
+  - id: "notification"
+    type: "notification"
+    title: "Workflow Complete Notification"
+    description: "Notify stakeholders of workflow completion"
+    config:
+      channels: ["slack", "discord", "email"]
+      template: "workflow-complete"
+      data:
+        workflow: "YouTube Content Approval Pipeline"
+        topic: "{{topic}}"
+        status: "approved"
+        publish_date: "{{content-planning.output.publishing_schedule.publish_date}}"
+        video_url: "{{faceless-video-generation.output.video_url}}"
+
+# Error handling
+error_handling:
+  retry_policy:
+    max_attempts: 3
+    delay_seconds: 10
+    exponential_backoff: true
+  fallback:
+    viral-analysis: "manual_viral_check"
+    script-generation: "template_script"
+    seo-optimization: "basic_seo"
+    thumbnail-design: "default_thumbnail"
+
+# Monitoring
+monitoring:
+  track_metrics:
+    - "workflow_duration"
+    - "approval_rate"
+    - "revision_count"
+    - "publish_success_rate"
+  alerts:
+    - condition: "workflow_duration > 3600"
+      action: "notify_team"
+    - condition: "revision_count > 3"
+      action: "escalate_to_manager"

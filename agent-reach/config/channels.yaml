@@ -1,0 +1,343 @@
+# Agent-Reach Multi-Channel Distribution Configuration
+# Supports YouTube (NatkhatToons-n5) and Instagram (clipnest7876)
+
+version: "1.0"
+lastUpdated: "2026-12-12"
+
+# Global settings
+global:
+  timezone: "UTC"
+  defaultLanguage: "en"
+  contentReviewRequired: false
+  maxConcurrentPosts: 3
+  rateLimitBuffer: 0.8  # Use 80% of platform limits
+
+# YouTube Channel Configuration (@NatkhatToons-n5)
+youtube:
+  channelId: "NatkhatToons-n5"
+  channelHandle: "@NatkhatToons-n5"
+  channelUrl: "https://www.youtube.com/@NatkhatToons-n5"
+  platform: "youtube"
+
+  # API Credentials (use environment variables)
+  api:
+    clientId: "${YOUTUBE_CLIENT_ID}"
+    clientSecret: "${YOUTUBE_CLIENT_SECRET}"
+    refreshToken: "${YOUTUBE_REFRESH_TOKEN}"
+    apiKey: "${YOUTUBE_API_KEY}"
+    scopes:
+      - "https://www.googleapis.com/auth/youtube.upload"
+      - "https://www.googleapis.com/auth/youtube"
+      - "https://www.googleapis.com/auth/youtube.force-ssl"
+
+  # Content formats supported
+  formats:
+    - id: "shorts"
+      name: "YouTube Shorts"
+      maxDuration: 60
+      aspectRatio: "9:16"
+      resolution: "1080x1920"
+      fileSizeLimit: "2GB"
+      supportedCodecs: ["h264", "vp9"]
+      postingFrequency: "daily"
+      optimalTimes: ["12:00", "15:00", "18:00", "20:00"]
+      hashtags: ["#shorts", "#animation", "#kidscontent", "#funny", "#viral"]
+      tags: ["animation", "kids", "funny", "shorts", "entertainment"]
+
+    - id: "regular"
+      name: "Regular Videos"
+      maxDuration: 43200  # 12 hours
+      aspectRatio: "16:9"
+      resolution: "1920x1080"
+      fileSizeLimit: "128GB"
+      supportedCodecs: ["h264", "vp9", "av1"]
+      postingFrequency: "weekly"
+      optimalTimes: ["14:00", "16:00", "18:00", "20:00"]
+      hashtags: ["#animation", "#kids", "#entertainment", "#family"]
+      tags: ["animation", "kids", "family", "cartoon", "entertainment"]
+
+    - id: "community"
+      name: "Community Posts"
+      maxCharacters: 5000
+      supportsImages: true
+      supportsPolls: true
+      supportsVideos: true
+      maxImages: 5
+      postingFrequency: "3x/week"
+      optimalTimes: ["10:00", "14:00", "19:00"]
+      hashtags: ["#community", "#behindthescenes", "#poll"]
+
+  # Distribution rules
+  distributionRules:
+    autoPublish: true
+    requireApproval: false
+    scheduleAdvanceDays: 7
+    crossPostToShorts: true
+    generateChapters: true
+    generateShortsFromLong: true
+    shortsFromLongRatio: 0.3
+    minShortsLength: 15
+    maxShortsLength: 60
+    seoOptimization: true
+    thumbnailGeneration: true
+    endScreenTemplate: "default"
+    cardsTemplate: "promote_latest"
+
+  # Content adaptation
+  contentAdaptation:
+    titleMaxLength: 100
+    descriptionMaxLength: 5000
+    tagsMaxCount: 15
+    hashtagsMaxCount: 3
+    defaultCategory: "Entertainment"
+    defaultLanguage: "en"
+    defaultLicense: "youtube"
+    privacyStatus: "public"
+    madeForKids: true
+    selfDeclaredMadeForKids: true
+
+  # Analytics tracking
+  analytics:
+    trackViews: true
+    trackWatchTime: true
+    trackRetention: true
+    trackEngagement: true
+    trackRevenue: true
+    trackSubscribers: true
+    reportFrequency: "daily"
+    retentionCheckpoints: [0, 15, 30, 60, 90]
+
+# Instagram Channel Configuration (@clipnest7876)
+instagram:
+  channelId: "clipnest7876"
+  channelHandle: "@clipnest7876"
+  channelUrl: "https://www.instagram.com/clipnest7876"
+  platform: "instagram"
+
+  # API Credentials (use environment variables)
+  api:
+    appId: "${INSTAGRAM_APP_ID}"
+    appSecret: "${INSTAGRAM_APP_SECRET}"
+    accessToken: "${INSTAGRAM_ACCESS_TOKEN}"
+    businessAccountId: "${INSTAGRAM_BUSINESS_ACCOUNT_ID}"
+    scopes:
+      - "instagram_content_publish"
+      - "instagram_manage_insights"
+      - "instagram_basic"
+      - "pages_show_list"
+      - "pages_read_engagement"
+
+  # Content formats supported
+  formats:
+    - id: "reels"
+      name: "Instagram Reels"
+      maxDuration: 90
+      aspectRatio: "9:16"
+      resolution: "1080x1920"
+      fileSizeLimit: "4GB"
+      supportedCodecs: ["h264"]
+      postingFrequency: "daily"
+      optimalTimes: ["11:00", "14:00", "17:00", "19:00", "21:00"]
+      hashtags: ["#reels", "#animation", "#kidscontent", "#funny", "#viral", "#explore"]
+      maxHashtags: 30
+      coverImage: true
+      allowRemix: true
+      allowDuet: true
+
+    - id: "stories"
+      name: "Instagram Stories"
+      maxDuration: 60
+      aspectRatio: "9:16"
+      resolution: "1080x1920"
+      fileSizeLimit: "4GB"
+      supportedCodecs: ["h264"]
+      postingFrequency: "3x/daily"
+      optimalTimes: ["09:00", "12:00", "15:00", "18:00", "21:00"]
+      hashtags: ["#story", "#behindthescenes", "#daily"]
+      maxHashtags: 10
+      interactiveElements:
+        - "poll"
+        - "quiz"
+        - "question"
+        - "slider"
+        - "countdown"
+        - "link"
+      lifespanHours: 24
+
+    - id: "carousel"
+      name: "Carousel Posts"
+      maxItems: 10
+      aspectRatio: "1:1"
+      resolution: "1080x1080"
+      fileSizeLimit: "30MB per image"
+      supportedFormats: ["jpg", "png", "mp4"]
+      postingFrequency: "2x/week"
+      optimalTimes: ["10:00", "14:00", "18:00"]
+      hashtags: ["#carousel", "#animation", "#kidscontent", "#art"]
+      maxHashtags: 30
+      altTextRequired: true
+
+    - id: "dm_campaign"
+      name: "DM Campaigns"
+      maxCharacters: 1000
+      supportsMedia: true
+      maxRecipientsPerBatch: 50
+      cooldownMinutes: 60
+      optOutHandling: true
+      personalizationTokens:
+        - "firstName"
+        - "username"
+        - "lastInteraction"
+      templates:
+        - "welcome"
+        - "content_alert"
+        - "collaboration"
+        - "feedback"
+        - "promotional"
+
+  # Distribution rules
+  distributionRules:
+    autoPublish: true
+    requireApproval: false
+    scheduleAdvanceDays: 7
+    crossPostToReels: true
+    generateCoverFromVideo: true
+    addLocationTag: false
+    tagProducts: false
+    shareToFacebook: false
+    shareToThread: false
+    storyHighlightCreation: true
+    highlightCategories: ["Animation", "Behind the Scenes", "Tutorials", "Fan Art"]
+
+  # Content adaptation
+  contentAdaptation:
+    captionMaxLength: 2200
+    hashtagsMaxCount: 30
+    mentionsMaxCount: 20
+    defaultLanguage: "en"
+    locationId: ""
+    brandedContentTag: false
+    paidPartnershipLabel: false
+
+  # Analytics tracking
+  analytics:
+    trackReach: true
+    trackImpressions: true
+    trackEngagement: true
+    trackSaves: true
+    trackShares: true
+    trackProfileVisits: true
+    trackFollowers: true
+    trackReelsPlays: true
+    trackStoryExits: true
+    trackStoryReplies: true
+    reportFrequency: "daily"
+    retentionCheckpoints: [1, 3, 7, 14, 30]
+
+# Cross-platform content repurposing
+crossPlatform:
+  enabled: true
+  sourcePriority: ["youtube_regular", "youtube_shorts", "instagram_reels", "instagram_carousel"]
+  repurposingRules:
+    - name: "youtube_to_instagram_reels"
+      source: "youtube_regular"
+      target: "instagram_reels"
+      adaptation:
+        maxDuration: 90
+        aspectRatio: "9:16"
+        addCaptions: true
+        addHook: true
+        hookTemplates: ["Wait for it...", "You won't believe...", "POV:", "How to..."]
+        trimStrategy: "viral_segments"
+        addCTA: "Follow for more!"
+
+    - name: "youtube_shorts_to_instagram_reels"
+      source: "youtube_shorts"
+      target: "instagram_reels"
+      adaptation:
+        maxDuration: 90
+        aspectRatio: "9:16"
+        addCaptions: true
+        preserveOriginalAudio: true
+        addCTA: "Follow for more!"
+
+    - name: "youtube_to_instagram_carousel"
+      source: "youtube_regular"
+      target: "instagram_carousel"
+      adaptation:
+        extractKeyFrames: true
+        maxSlides: 10
+        addTextOverlay: true
+        textStyle: "educational"
+        includeCTA: true
+
+    - name: "instagram_reels_to_youtube_shorts"
+      source: "instagram_reels"
+      target: "youtube_shorts"
+      adaptation:
+        maxDuration: 60
+        aspectRatio: "9:16"
+        removeInstagramWatermark: true
+        addYouTubeCTA: true
+        youTubeCTA: "Subscribe for more!"
+
+    - name: "instagram_carousel_to_youtube_community"
+      source: "instagram_carousel"
+      target: "youtube_community"
+      adaptation:
+        convertToImages: true
+        addDescription: true
+        includePoll: true
+        pollQuestion: "Which slide is your favorite?"
+
+# Content quality gates
+qualityGates:
+  youtube:
+    minResolution: "720p"
+    minBitrate: 2500  # kbps
+    maxFileSize: "2GB"
+    audioCheck: true
+    captionCheck: false
+    thumbnailCheck: true
+    metadataCheck: true
+
+  instagram:
+    minResolution: "720p"
+    minBitrate: 3500  # kbps
+    maxFileSize: "4GB"
+    audioCheck: true
+    captionCheck: true
+    aspectRatioCheck: true
+    coverImageCheck: true
+
+# Scheduling preferences
+scheduling:
+  defaultTimezone: "UTC"
+  businessHoursOnly: false
+  avoidHolidays: true
+  holidayCalendar: "US"
+  maxPostsPerDay:
+    youtube_shorts: 3
+    youtube_regular: 1
+    youtube_community: 2
+    instagram_reels: 2
+    instagram_stories: 10
+    instagram_carousel: 1
+    instagram_dm: 1
+  optimalTimeCalculation: "engagement_based"
+  bufferTimeMinutes: 15
+
+# Notification settings
+notifications:
+  webhookUrl: "${WEBHOOK_URL}"
+  events:
+    - "post_published"
+    - "post_failed"
+    - "schedule_conflict"
+    - "rate_limit_warning"
+    - "analytics_threshold"
+    - "quality_gate_failed"
+  channels: ["slack", "email", "discord"]
+  slackWebhook: "${SLACK_WEBHOOK}"
+  discordWebhook: "${DISCORD_WEBHOOK}"
+  emailRecipients: ["${NOTIFICATION_EMAIL}"]

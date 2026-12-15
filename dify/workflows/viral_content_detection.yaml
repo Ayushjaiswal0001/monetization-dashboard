@@ -1,0 +1,428 @@
+# Viral Content Detection & Response Workflow
+# Dify Workflow Definition for detecting viral content and orchestrating rapid response
+
+version: "1.0"
+name: "Viral Content Detection & Response"
+description: "Real-time viral content detection, analysis, and rapid response orchestration across platforms"
+
+# Trigger configuration
+trigger:
+  type: "schedule"
+  cron: "*/15 * * * *"  # Every 15 minutes
+  timezone: "UTC"
+  # Also supports webhook for manual triggers
+  webhook:
+    endpoint: "/viral/detect"
+    method: "POST"
+
+# Input parameters
+inputs:
+  - name: "monitored_accounts"
+    type: "array"
+    required: true
+    description: "Accounts to monitor for viral content"
+    items:
+      type: "object"
+      properties:
+        platform: "select"
+        options: ["youtube", "instagram", "tiktok"]
+        identifier: "string"  # channel ID, username, etc.
+        niche: "string"
+  - name: "detection_thresholds"
+    type: "object"
+    required: false
+    default:
+      view_velocity: 1000  # views/hour
+      engagement_rate: 5.0  # %
+      share_velocity: 50  # shares/hour
+      follower_growth_rate: 10  # %/day
+    description: "Thresholds for viral detection"
+  - name: "competitor_accounts"
+    type: "array"
+    required: false
+    description: "Competitor accounts to monitor"
+    items:
+      type: "object"
+      properties:
+        platform: "string"
+        identifier: "string"
+        niche: "string"
+  - name: "response_strategies"
+    type: "array"
+    required: false
+    default: ["remix", "reply", "duet", "stitch", "analysis", "amplify"]
+    description: "Available response strategies"
+
+# Workflow nodes
+nodes:
+  # Step 1: Multi-Platform Data Collection
+  - id: "data-collection"
+    type: "tool"
+    title: "Multi-Platform Data Collection"
+    description: "Collect real-time metrics from YouTube, Instagram, TikTok APIs"
+    config:
+      tool: "social-data-collector"
+      params:
+        youtube_accounts: "{{monitored_accounts | filter(platform='youtube')}}"
+        instagram_accounts: "{{monitored_accounts | filter(platform='instagram')}}"
+        tiktok_accounts: "{{monitored_accounts | filter(platform='tiktok')}}"
+        competitor_accounts: "{{competitor_accounts}}"
+        metrics:
+          - "views"
+          - "view_velocity"
+          - "engagement_rate"
+          - "shares"
+          - "share_velocity"
+          - "comments"
+          - "saves"
+          - "follower_growth"
+          - "reach"
+          - "impressions"
+        time_window: "4h"  # Last 4 hours
+    connections:
+      - "viral-scoring"
+
+  # Step 2: Viral Scoring & Detection
+  - id: "viral-scoring"
+    type: "llm"
+    title: "Viral Scoring & Detection"
+    description: "Score content for viral potential using yt-viral and ig-viral agents"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.2
+      system_prompt: |
+        You are the Viral Detection Engine. Analyze collected data and score each piece of content:
+
+        Scoring Algorithm:
+        - Velocity Score (0-40): View/share velocity vs account baseline
+        - Engagement Score (0-30): Engagement rate vs niche average
+        - Growth Score (0-20): Follower growth attributed to content
+        - Momentum Score (0-10): Acceleration of metrics
+
+        Viral Thresholds:
+        - Emerging: 50-69 (monitor closely)
+        - Viral: 70-84 (prepare response)
+        - Breakout: 85-94 (immediate response)
+        - Phenomenon: 95-100 (all-hands response)
+
+        Also detect:
+        - Content format patterns in viral content
+        - Hook formulas that worked
+        - Audio/trend utilization
+        - Posting time correlation
+      user_prompt: |
+        Score content for viral potential:
+        Collected data: {{data-collection.output.metrics}}
+        Thresholds: {{detection_thresholds}}
+        Account baselines: {{data-collection.output.baselines}}
+        Niche benchmarks: {{data-collection.output.niche_benchmarks}}
+      output_schema:
+        scored_content: "array"
+        viral_detected: "array"
+        emerging_content: "array"
+        viral_patterns: "object"
+        hook_formulas_identified: "array"
+        trend_correlations: "array"
+        competitor_viral: "array"
+    connections:
+      - "viral-classification"
+      - "trend-analysis"
+
+  # Step 3: Viral Classification
+  - id: "viral-classification"
+    type: "llm"
+    title: "Viral Content Classification"
+    description: "Classify viral content type and determine response strategy"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.3
+      system_prompt: |
+        You are the Viral Content Classifier. Classify each viral detection:
+
+        Types:
+        1. "organic-viral" - Our content going viral naturally
+        2. "trend-participation" - Our content riding a trend
+        3. "competitor-viral" - Competitor content going viral
+        4. "niche-trend" - Trend emerging in our niche
+        5. "cross-platform-spread" - Content spreading across platforms
+        6. "audio-driven" - Viral due to specific audio/sound
+        7. "format-innovation" - New format gaining traction
+        8. "controversy-driven" - Viral due to controversy/debate
+
+        For each, determine:
+        - Response urgency (immediate/within-1h/within-4h/within-24h)
+        - Recommended strategies from: {{response_strategies}}
+        - Resource allocation needed
+        - Risk assessment
+      user_prompt: |
+        Classify viral content:
+        Viral detections: {{viral-scoring.output.viral_detected}}
+        Emerging: {{viral-scoring.output.emerging_content}}
+        Patterns: {{viral-scoring.output.viral_patterns}}
+        Strategies available: {{response_strategies}}
+      output_schema:
+        classifications: "array"
+        response_priorities: "array"
+        strategy_recommendations: "object"
+        resource_needs: "object"
+        risk_assessments: "array"
+    connections:
+      - "response-orchestration"
+
+  # Step 4: Trend Analysis (parallel)
+  - id: "trend-analysis"
+    type: "llm"
+    title: "Trend Analysis & Forecasting"
+    description: "Analyze trends and forecast viral trajectory"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.3
+      system_prompt: |
+        You are the Trend Forecaster. Analyze viral patterns to predict:
+        - Trend lifecycle stage (emerging, growing, peak, declining)
+        - Projected peak metrics
+        - Optimal response window
+        - Content format evolution
+        - Audience fatigue signals
+        - Cross-platform migration patterns
+
+        Use: hook formulas, engagement curves, competitor responses, platform algorithm signals
+      user_prompt: |
+        Forecast trend trajectory:
+        Viral patterns: {{viral-scoring.output.viral_patterns}}
+        Hook formulas: {{viral-scoring.output.hook_formulas_identified}}
+        Trend correlations: {{viral-scoring.output.trend_correlations}}
+        Competitor activity: {{viral-scoring.output.competitor_viral}}
+      output_schema:
+        trend_forecasts: "array"
+        optimal_response_windows: "object"
+        format_evolution: "array"
+        fatigue_signals: "array"
+        cross_platform_signals: "array"
+        content_opportunities: "array"
+    connections:
+      - "response-orchestration"
+
+  # Step 5: Response Orchestration
+  - id: "response-orchestration"
+    type: "llm"
+    title: "Response Orchestration"
+    description: "Orchestrate multi-agent response based on classification and trends"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.4
+      system_prompt: |
+        You are the Response Orchestrator. Coordinate agents for viral response:
+
+        Response Types & Agents:
+        1. REMIX -> yt-shorts / ig-reel / faceless-shorts
+           - Create remix/response version
+           - Add unique value/angle
+           - Fast-track production
+
+        2. REPLY -> yt-comment / ig-reply / ig-comment
+           - Strategic comments on viral post
+           - Drive traffic to our content
+           - Build community presence
+
+        3. DUET/STITCH -> ig-reel / faceless-shorts
+           - Platform-native collaboration features
+           - Add commentary/reaction
+           - Leverage original's reach
+
+        4. ANALYSIS -> yt-viral / ig-viral / yt-script
+           - Deep-dive analysis content
+           - Educational breakdown
+           - Authority building
+
+        5. AMPLIFY -> yt-package / ig-caption / cross-platform-repurposing
+           - Boost our related content
+           - Cross-post to other platforms
+           - SEO optimization for search capture
+
+        6. TREND-JACK -> ig-reel / yt-shorts / faceless-shorts
+           - Create original content on trend
+           - Use identified hook formulas
+           - Fast production cycle
+
+        Assign to agents with priorities, deadlines, and dependencies
+      user_prompt: |
+        Orchestrate response for:
+        Classifications: {{viral-classification.output.classifications}}
+        Priorities: {{viral-classification.output.response_priorities}}
+        Strategies: {{viral-classification.output.strategy_recommendations}}
+        Trend forecasts: {{trend-analysis.output.trend_forecasts}}
+        Response windows: {{trend-analysis.output.optimal_response_windows}}
+        Content opportunities: {{trend-analysis.output.content_opportunities}}
+        Available agents: yt-viral, yt-shorts, yt-script, yt-package, yt-comment,
+                         ig-viral, ig-reel, ig-caption, ig-reply, ig-comment,
+                         faceless-shorts, cross-platform-repurposing
+      output_schema:
+        response_plan: "array"
+        agent_assignments: "array"
+        production_schedule: "object"
+        content_briefs: "array"
+        amplification_targets: "array"
+        monitoring_checkpoints: "array"
+    connections:
+      - "agent-execution"
+      - "alert-notification"
+
+  # Step 6: Alert Notification
+  - id: "alert-notification"
+    type: "notification"
+    title: "Viral Alert & Response Plan"
+    description: "Send immediate alerts with response plan to team"
+    config:
+      channels: ["slack", "discord", "sms", "email"]
+      template: "viral-alert"
+      priority_mapping:
+        immediate: "critical"
+        within-1h: "high"
+        within-4h: "medium"
+        within-24h: "low"
+      data:
+        viral_detections: "{{viral-scoring.output.viral_detected}}"
+        classifications: "{{viral-classification.output.classifications}}"
+        response_plan: "{{response-orchestration.output.response_plan}}"
+        agent_assignments: "{{response-orchestration.output.agent_assignments}}"
+        urgency: "{{viral-classification.output.response_priorities[0].urgency}}"
+    connections:
+      - "agent-execution"
+
+  # Step 7: Agent Execution
+  - id: "agent-execution"
+    type: "tool"
+    title: "Execute Agent Response Tasks"
+    description: "Trigger assigned agents via Swarm API on port 3000"
+    config:
+      tool: "swarm-api-executor"
+      base_url: "{{SWARM_API_BASE_URL}}"
+      api_key: "{{SWARM_API_KEY}}"
+      params:
+        tasks: "{{response-orchestration.output.agent_assignments}}"
+        parallel_execution: true
+        timeout_seconds: 1800
+        retry_on_failure: true
+        max_retries: 2
+    connections:
+      - "response-tracking"
+
+  # Step 8: Response Tracking & Feedback Loop
+  - id: "response-tracking"
+    type: "llm"
+    title: "Response Performance Tracking"
+    description: "Track response performance and feed back into detection"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.2
+      system_prompt: |
+        You are the Response Tracker. Monitor executed responses:
+        - Track metrics at 15min, 1h, 4h, 24h intervals
+        - Compare response performance vs viral baseline
+        - Identify successful response patterns
+        - Update viral detection model weights
+        - Flag failed responses for analysis
+        - Calculate ROI of response efforts
+
+        Feed insights back to:
+        - Viral scoring thresholds
+        - Response strategy effectiveness
+        - Agent performance metrics
+        - Trend forecasting accuracy
+      user_prompt: |
+        Track response performance:
+        Executed tasks: {{agent-execution.output.results}}
+        Original viral content: {{viral-scoring.output.viral_detected}}
+        Response plan: {{response-orchestration.output.response_plan}}
+        Time elapsed: {{response-orchestration.output.production_schedule}}
+      output_schema:
+        performance_metrics: "array"
+        successful_patterns: "array"
+        failed_responses: "array"
+        roi_analysis: "object"
+        model_updates: "object"
+        next_cycle_recommendations: "array"
+    connections:
+      - "learning-update"
+
+  # Step 9: Learning Update
+  - id: "learning-update"
+    type: "tool"
+    title: "Update Detection Models"
+    description: "Update viral detection models with new learnings"
+    config:
+      tool: "model-updater"
+      params:
+        viral_patterns: "{{viral-scoring.output.viral_patterns}}"
+        hook_formulas: "{{viral-scoring.output.hook_formulas_identified}}"
+        successful_responses: "{{response-tracking.output.successful_patterns}}"
+        failed_responses: "{{response-tracking.output.failed_responses}}"
+        roi_data: "{{response-tracking.output.roi_analysis}}"
+        model_updates: "{{response-tracking.output.model_updates}}"
+    connections:
+      - "completion"
+
+  # Step 10: Completion
+  - id: "completion"
+    type: "notification"
+    title: "Detection Cycle Complete"
+    description: "Log cycle completion and schedule next run"
+    config:
+      channels: ["slack", "log"]
+      template: "detection-cycle-complete"
+      data:
+        cycle_timestamp: "{{timestamp}}"
+        viral_detected_count: "{{viral-scoring.output.viral_detected.length}}"
+        responses_executed: "{{agent-execution.output.results.length}}"
+        successful_responses: "{{response-tracking.output.successful_patterns.length}}"
+        model_updated: true
+        next_run: "{{next_scheduled_run}}"
+
+# Error handling
+error_handling:
+  retry_policy:
+    max_attempts: 3
+    delay_seconds: 30
+    exponential_backoff: true
+  fallback:
+    data-collection: "cached_baselines"
+    viral-scoring: "rule_based_scoring"
+    response-orchestration: "predefined_response_playbooks"
+    agent-execution: "manual_trigger"
+    learning-update: "deferred_batch_update"
+
+# Circuit breakers
+circuit_breakers:
+  - service: "youtube-api"
+    failure_threshold: 5
+    timeout: 300
+    fallback: "youtube_cached_data"
+  - service: "instagram-api"
+    failure_threshold: 5
+    timeout: 300
+    fallback: "instagram_cached_data"
+  - service: "swarm-api"
+    failure_threshold: 3
+    timeout: 60
+    fallback: "local_queue"
+
+# Monitoring
+monitoring:
+  track_metrics:
+    - "detection_latency"  # Time from viral event to detection
+    - "response_latency"  # Time from detection to response deployment
+    - "viral_catch_rate"  # % of viral content detected
+    - "false_positive_rate"  # % of alerts that weren't viral
+    - "response_success_rate"  # % of responses that outperformed baseline
+    - "roi_per_response"  # Revenue/engagement gained per response
+    - "agent_utilization"  # Agent workload distribution
+  alerts:
+    - condition: "detection_latency > 30min"
+      action: "increase_polling_frequency"
+    - condition: "false_positive_rate > 0.4"
+      action: "recalibrate_thresholds"
+    - condition: "api_failure_rate > 0.2"
+      action: "activate_circuit_breakers"
+    - condition: "response_success_rate < 0.3"
+      action: "strategy_review_meeting"

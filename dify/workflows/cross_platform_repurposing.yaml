@@ -1,0 +1,348 @@
+# Cross-Platform Content Repurposing Workflow
+# Dify Workflow Definition for repurposing content across YouTube, Instagram, TikTok, and other platforms
+
+version: "1.0"
+name: "Cross-Platform Content Repurposing"
+description: "Automated workflow to repurpose long-form content into platform-optimized formats"
+
+# Trigger configuration
+trigger:
+  type: "webhook"
+  endpoint: "/cross-platform/repurpose"
+  method: "POST"
+  headers:
+    - "Content-Type: application/json"
+    - "Authorization: Bearer {{DIFY_API_KEY}}"
+
+# Input parameters
+inputs:
+  - name: "source_content"
+    type: "object"
+    required: true
+    description: "Source content to repurpose"
+    properties:
+      type: "select"
+      options: ["youtube-video", "podcast", "livestream", "blog-post", "newsletter", "client-call"]
+      description: "Type of source content"
+      url: "string"
+      description: "URL or path to source content"
+      transcript: "string"
+      description: "Optional transcript text"
+      duration: "number"
+      description: "Duration in seconds"
+      title: "string"
+      description: "Content title"
+  - name: "target_platforms"
+    type: "array"
+    items:
+      type: "select"
+      options: ["youtube-shorts", "instagram-reels", "tiktok", "instagram-carousel", "instagram-stories", "linkedin", "twitter-threads"]
+    default: ["youtube-shorts", "instagram-reels", "tiktok"]
+    description: "Target platforms for repurposing"
+  - name: "repurposing_strategy"
+    type: "select"
+    options: ["maximize-reach", "drive-traffic", "build-authority", "viral-potential"]
+    default: "maximize-reach"
+    description: "Repurposing strategy"
+  - name: "brand_voice"
+    type: "object"
+    required: false
+    description: "Brand voice guidelines"
+
+# Workflow nodes
+nodes:
+  # Step 1: Content Analysis & Segmentation
+  - id: "content-analysis"
+    type: "llm"
+    title: "Content Analysis & Segmentation"
+    description: "Analyze source content and identify repurposable segments"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.2
+      system_prompt: |
+        You are the Content Repurposing Analyst. Analyze the source content and identify:
+        - Self-contained moments (15-60 seconds for Shorts/Reels)
+        - Key insights/quotes for carousels
+        - Story arcs for multi-part series
+        - Educational segments for tutorials
+        - Emotional peaks for viral clips
+        Return segments with timestamps, topics, and platform suitability scores
+      user_prompt: |
+        Analyze this content for repurposing:
+        Type: {{source_content.type}}
+        Title: {{source_content.title}}
+        Duration: {{source_content.duration}}s
+        Transcript: {{source_content.transcript}}
+        Target platforms: {{target_platforms}}
+        Strategy: {{repurposing_strategy}}
+      output_schema:
+        segments: "array"
+        key_themes: "array"
+        viral_moments: "array"
+        educational_segments: "array"
+        quote_worthy: "array"
+        platform_suitability: "object"
+    connections:
+      - "platform-optimization"
+      - "faceless-video-planning"
+
+  # Step 2: Platform-Specific Optimization
+  - id: "platform-optimization"
+    type: "llm"
+    title: "Platform-Specific Optimization"
+    description: "Optimize each segment for target platform requirements"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.4
+      system_prompt: |
+        You are the Platform Optimization Specialist. For each target platform, adapt segments:
+
+        YouTube Shorts: Vertical (9:16), <60s, hook in 3s, loop-friendly, trending audio
+        Instagram Reels: Vertical (9:16), <90s, aesthetic, saveable, shareable, 3-5 hashtags
+        TikTok: Vertical (9:16), <60s (3min max), trend-aware, native features, 3-5 hashtags
+        Instagram Carousel: 1080x1350, cover hooks swipe, 5-10 slides, educational value
+        Instagram Stories: 9:16, 15s/frame, interactive stickers, DM funnel
+        LinkedIn: Professional tone, 1300 chars, 3-5 hashtags, document upload option
+        Twitter Threads: 280 chars/tweet, hook tweet, value tweets, CTA tweet
+
+        Maintain brand voice while adapting to platform culture
+      user_prompt: |
+        Optimize segments for platforms:
+        Segments: {{content-analysis.output.segments}}
+        Target platforms: {{target_platforms}}
+        Brand voice: {{brand_voice}}
+        Strategy: {{repurposing_strategy}}
+      output_schema:
+        youtube_shorts: "array"
+        instagram_reels: "array"
+        tiktok: "array"
+        instagram_carousels: "array"
+        instagram_stories: "array"
+        linkedin_posts: "array"
+        twitter_threads: "array"
+        cross_platform_calendar: "object"
+    connections:
+      - "asset-generation"
+
+  # Step 3: Faceless Video Planning (for video platforms)
+  - id: "faceless-video-planning"
+    type: "llm"
+    title: "Faceless Video Production Planning"
+    description: "Plan faceless video production using faceless-shorts agent"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.3
+      system_prompt: |
+        You are the Faceless Video Producer. Plan production for video segments:
+        - Style selection (Deep Dive 3D, Night File 3D, Inside Out, Stick Story, Paper Atlas, Tall Tale 3D)
+        - Voice casting (narrator styles)
+        - Visual asset requirements
+        - Animation complexity
+        - Production timeline
+        - Batch optimization
+      user_prompt: |
+        Plan faceless video production for:
+        YouTube Shorts: {{platform-optimization.output.youtube_shorts}}
+        Instagram Reels: {{platform-optimization.output.instagram_reels}}
+        TikTok: {{platform-optimization.output.tiktok}}
+        Strategy: {{repurposing_strategy}}
+      output_schema:
+        production_plan: "array"
+        style_assignments: "object"
+        voice_casting: "object"
+        asset_requirements: "array"
+        batch_groups: "array"
+        estimated_production_time: "number"
+    connections:
+      - "asset-generation"
+
+  # Step 4: Asset Generation
+  - id: "asset-generation"
+    type: "tool"
+    title: "Multi-Platform Asset Generation"
+    description: "Generate all platform-specific assets"
+    config:
+      tool: "asset-generator"
+      params:
+        video_segments:
+          youtube_shorts: "{{platform-optimization.output.youtube_shorts}}"
+          instagram_reels: "{{platform-optimization.output.instagram_reels}}"
+          tiktok: "{{platform-optimization.output.tiktok}}"
+        faceless_production: "{{faceless-video-planning.output.production_plan}}"
+        static_assets:
+          instagram_carousels: "{{platform-optimization.output.instagram_carousels}}"
+          instagram_stories: "{{platform-optimization.output.instagram_stories}}"
+          linkedin_documents: "{{platform-optimization.output.linkedin_posts}}"
+        text_assets:
+          twitter_threads: "{{platform-optimization.output.twitter_threads}}"
+          captions: "{{platform-optimization.output.captions}}"
+          hashtags: "{{platform-optimization.output.hashtags}}"
+        brand_kit: "{{brand_voice}}"
+    connections:
+      - "quality-assurance"
+
+  # Step 5: Quality Assurance
+  - id: "quality-assurance"
+    type: "llm"
+    title: "Quality Assurance & Human Review"
+    description: "Review all generated assets for quality and brand compliance"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.2
+      system_prompt: |
+        You are the QA Reviewer. Check all assets for:
+        - Brand voice consistency (use ig-human for humanization check)
+        - Platform specification compliance
+        - Technical specs (dimensions, duration, file size)
+        - Accessibility (captions, alt text)
+        - Legal/compliance (music rights, sponsorship disclosures)
+        - SEO optimization (keywords, hashtags, descriptions)
+        Flag issues and approve/reject each asset
+      user_prompt: |
+        QA review for generated assets:
+        Video assets: {{asset-generation.output.video_assets}}
+        Static assets: {{asset-generation.output.static_assets}}
+        Text assets: {{asset-generation.output.text_assets}}
+        Brand guidelines: {{brand_voice}}
+      output_schema:
+        approved_assets: "array"
+        rejected_assets: "array"
+        revision_requests: "array"
+        compliance_flags: "array"
+        seo_scores: "object"
+        humanization_scores: "object"
+    connections:
+      - "approval-gate"
+
+  # Step 6: Approval Gate
+  - id: "approval-gate"
+    type: "condition"
+    title: "Approval Gate"
+    description: "Check if all assets are approved or need revision"
+    config:
+      condition: "{{quality-assurance.output.rejected_assets.length}} == 0 && {{quality-assurance.output.revision_requests.length}} == 0"
+      true_branch: "scheduling"
+      false_branch: "revision-loop"
+
+  # Step 7: Revision Loop
+  - id: "revision-loop"
+    type: "human-review"
+    title: "Revision & Re-generation"
+    description: "Human review and revision of flagged assets"
+    config:
+      reviewers: ["content-lead", "brand-manager"]
+      fields_to_review:
+        - "quality-assurance.output.rejected_assets"
+        - "quality-assurance.output.revision_requests"
+        - "quality-assurance.output.compliance_flags"
+      max_revisions: 3
+      timeout_hours: 12
+    connections:
+      - "asset-regeneration"
+
+  # Step 8: Asset Regeneration
+  - id: "asset-regeneration"
+    type: "tool"
+    title: "Asset Regeneration"
+    description: "Regenerate revised assets"
+    config:
+      tool: "asset-generator"
+      params:
+        revisions: "{{revision-loop.output.approved_changes}}"
+        previous_assets: "{{asset-generation.output}}"
+    connections:
+      - "quality-assurance"
+
+  # Step 9: Scheduling & Distribution
+  - id: "scheduling"
+    type: "tool"
+    title: "Multi-Platform Scheduling"
+    description: "Schedule approved assets across all platforms"
+    config:
+      tool: "multi-platform-scheduler"
+      params:
+        assets: "{{quality-assurance.output.approved_assets}}"
+        calendar: "{{platform-optimization.output.cross_platform_calendar}}"
+        platforms: "{{target_platforms}}"
+        timezone: "UTC"
+        optimal_timing: true
+        cross_posting_rules:
+          - "no_simultaneous_cross_post"
+          - "stagger_by_2_hours_minimum"
+          - "platform_native_first"
+    connections:
+      - "analytics-setup"
+
+  # Step 10: Analytics & Performance Tracking Setup
+  - id: "analytics-setup"
+    type: "llm"
+    title: "Analytics & Tracking Setup"
+    description: "Configure unified analytics tracking across platforms"
+    config:
+      model: "gpt-4-turbo"
+      temperature: 0.2
+      system_prompt: |
+        You are the Analytics Architect. Set up tracking for:
+        - Unified content ID across platforms
+        - Cross-platform attribution
+        - Viral coefficient tracking
+        - Audience overlap analysis
+        - Revenue attribution per platform
+        - Content lifecycle metrics
+      user_prompt: |
+        Set up analytics for repurposed content:
+        Scheduled posts: {{scheduling.output.scheduled_posts}}
+        Source content: {{source_content}}
+        Platforms: {{target_platforms}}
+      output_schema:
+        tracking_ids: "object"
+        attribution_model: "object"
+        dashboard_config: "object"
+        alert_rules: "array"
+        reporting_schedule: "object"
+    connections:
+      - "completion"
+
+  # Step 11: Completion Notification
+  - id: "completion"
+    type: "notification"
+    title: "Repurposing Complete"
+    description: "Notify team of successful cross-platform repurposing"
+    config:
+      channels: ["slack", "discord", "email"]
+      template: "cross-platform-repurposing-complete"
+      data:
+        source: "{{source_content.title}}"
+        platforms: "{{target_platforms}}"
+        assets_created: "{{quality-assurance.output.approved_assets.length}}"
+        schedule: "{{scheduling.output.first_post_time}}"
+        analytics_dashboard: "{{analytics-setup.output.dashboard_config.url}}"
+
+# Error handling
+error_handling:
+  retry_policy:
+    max_attempts: 3
+    delay_seconds: 20
+    exponential_backoff: true
+  fallback:
+    content-analysis: "manual_segmentation"
+    platform-optimization: "basic_adaptation"
+    faceless-video-planning: "simple_narration"
+    asset-generation: "template_assets"
+    quality-assurance: "basic_checklist"
+
+# Monitoring
+monitoring:
+  track_metrics:
+    - "repurposing_efficiency"  # assets created per source hour
+    - "cross_platform_performance"  # relative performance per platform
+    - "viral_cascade_rate"  # content going viral on multiple platforms
+    - "audience_overlap"  # unique vs overlapping viewers
+    - "revenue_per_asset"  # monetization efficiency
+  alerts:
+    - condition: "asset_rejection_rate > 0.3"
+      action: "process_improvement_review"
+    - condition: "cross_platform_viral_detected"
+      action: "amplify_winning_format"
+    - condition: "production_delay > 24h"
+      action: "resource_reallocation"

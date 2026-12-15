@@ -1,0 +1,210 @@
+# Agent-Reach Python Configuration for Multi-Channel Distribution
+# This file is consumed by the Agent-Reach Python backend
+
+version: "1.0"
+environment: production
+
+# Channel configurations
+channels:
+  youtube:
+    enabled: true
+    credentials:
+      api_key_env: YOUTUBE_API_KEY
+      business_account_id_env: YOUTUBE_CHANNEL_ID
+    distribution_profiles:
+      - name: shorts
+        format: vertical
+        aspect_ratio: 9:16
+        max_duration: 60
+        min_duration: 15
+        content_types:
+          - quick_laughs
+          - animation_tips
+          - character_spotlight
+      - name: regular
+        format: horizontal
+        aspect_ratio: 16:9
+        max_duration: 43200  # 12 hours
+        content_types:
+          - full_stories
+          - educational_series
+          - animation_tutorials
+      - name: community
+        format: image
+        max_size: 8MB
+        content_types:
+          - polls
+          - questions
+          - updates
+
+  instagram:
+    enabled: true
+    credentials:
+      access_token_env: INSTAGRAM_ACCESS_TOKEN
+      business_account_id_env: INSTAGRAM_BUSINESS_ACCOUNT_ID
+    distribution_profiles:
+      - name: reels
+        format: vertical
+        aspect_ratio: 9:16
+        max_duration: 90
+        min_duration: 3
+        content_types:
+          - quick_laughs
+          - behind_scenes
+          - tips
+      - name: stories
+        format: vertical
+        aspect_ratio: 9:16
+        max_duration: 60
+        content_types:
+          - polls
+          - behind_scenes
+          - progress_updates
+      - name: carousel
+        format: square
+        aspect_ratio: 1:1
+        max_items: 10
+        content_types:
+          - step_by_step_tutorials
+          - tips_collection
+          - before_after
+
+  bilibili:
+    enabled: true
+    credentials:
+      api_key_env: BILIBILI_API_KEY
+      oid_env: BILIBILI_OID
+    distribution_profiles:
+      - name: vertical
+        format: vertical
+        aspect_ratio: 9:16
+        max_duration: 3600
+        content_types:
+          - animation_series
+          - tutorials
+
+  tiktok:
+    enabled: true
+    credentials:
+      access_token_env: TIKTOK_ACCESS_TOKEN
+    distribution_profiles:
+      - name: short_form
+        format: vertical
+        aspect_ratio: 9:16
+        max_duration: 600
+        content_types:
+          - quick_laughs
+          - viral_content
+
+# Content transformation rules
+transformation_rules:
+  youtube_to_instagram:
+    source_format: 16:9
+    target_format: 9:16
+    operation: smart_crop_center_subject
+    add_captions: true
+    add_intro: false
+
+  instagram_to_tiktok:
+    source_format: 9:16
+    target_format: 9:16
+    operation: no_change
+    add_captions: true
+    add_trending_audio: true
+
+# Scheduling configuration
+scheduling:
+  default_timezone: UTC
+  batch_size: 50
+  flush_interval_seconds: 60
+
+  retry:
+    max_attempts: 3
+    backoff_seconds: 300
+    multiplier: 2
+
+  conditions:
+    - type: channel_status
+      field: status
+      operator: equals
+      value: active
+    - type: content_quality
+      field: quality_score
+      operator: '>='
+      value: 80
+
+# Analytics configuration
+analytics:
+  enabled: true
+  retention_days: 90
+  webhook_endpoint: /webhook/analytics
+
+  alerts:
+    engagement_spike:
+      views_threshold: 10000
+      likes_threshold: 1000
+      comments_threshold: 100
+
+    publish_failure:
+      threshold: 1
+      cooldown_minutes: 5
+
+  metrics:
+    - views
+    - likes
+    - comments
+    - shares
+    - saves
+    - impressions
+    - reach
+    - watch_time
+
+# Quality gates
+quality_gates:
+  min_engagement_score: 50
+  max_error_rate: 0.1
+  content_review_required: false
+
+  validation:
+    caption_length_max: 2200
+    video_resolution_min: 720p
+    audio_required: false
+
+# API integration
+api:
+  swarm_endpoint: http://localhost:3000/api/swarm
+  webhook_secret_env: WEBHOOK_SECRET
+  dashboard_webhook_url: /api/agent-reach/analytics
+
+  endpoints:
+    - name: schedule
+      path: /api/agent-reach/schedule
+      method: POST
+    - name: status
+      path: /api/agent-reach/status
+      method: GET
+    - name: content
+      path: /api/agent-reach/content
+      method: GET
+    - name: metrics
+      path: /api/agent-reach/metrics
+      method: GET
+
+# Environment-specific overrides
+environments:
+  development:
+    analytics:
+      enabled: false
+    scheduling:
+      auto_publish: false
+
+  staging:
+    quality_gates:
+      min_engagement_score: 30
+    scheduling:
+      auto_publish: false
+
+  production:
+    quality_gates:
+      min_engagement_score: 50
+      auto_publish: true
