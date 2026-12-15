@@ -1,0 +1,28 @@
+name: Publish Due Instagram Reels
+
+on:
+  schedule:
+    # Run every five minutes, offset from the other recurring jobs.
+    - cron: '4-59/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instagram-publish-due
+  cancel-in-progress: false
+
+jobs:
+  publish-due-reels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Process due Instagram Reels
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer ${CRON_SECRET}" \
+            https://monetization-dashboard-rho.vercel.app/api/cron/publish

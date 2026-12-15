@@ -26,7 +26,7 @@ interface ScheduleItem {
   platform: 'youtube' | 'instagram' | 'tiktok' | 'cross';
   type: 'short' | 'main-video' | 'reel' | 'post' | 'community';
   title?: string;
-  status: 'pending' | 'scheduled' | 'posted' | 'failed' | 'completed';
+  status: 'pending' | 'scheduled' | 'processing' | 'posted' | 'failed' | 'completed';
   agent?: string;
   channel: string;
   viralScore?: number;
@@ -52,6 +52,7 @@ const CONTENT_TYPE_LABELS = {
 const STATUS_CONFIG = {
   pending: { label: 'Pending', color: 'bg-slate-500', description: 'Waiting to be scheduled' },
   scheduled: { label: 'Scheduled', color: 'bg-blue-500', description: 'Ready for publication' },
+  processing: { label: 'Publishing', color: 'bg-amber-500', description: 'Meta is processing this Reel' },
   posted: { label: 'Posted', color: 'bg-green-500', description: 'Successfully published' },
   completed: { label: 'Completed', color: 'bg-emerald-500', description: 'Post was published and completed' },
   failed: { label: 'Failed', color: 'bg-red-500', description: 'Post failed during publishing' }

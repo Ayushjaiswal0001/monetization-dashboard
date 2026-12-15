@@ -24,11 +24,16 @@ interface ScheduleItem {
   platform: 'youtube' | 'instagram' | 'tiktok' | 'cross';
   type: 'short' | 'main-video' | 'reel' | 'post' | 'community';
   title?: string;
-  status: 'pending' | 'scheduled' | 'posted' | 'failed' | 'completed';
+  status: 'pending' | 'scheduled' | 'processing' | 'posted' | 'failed' | 'completed';
   agent?: string;
   channel: string;
   viralScore?: number;
   hook?: string;
+  scheduledAt?: string;
+  mediaUrl?: string;
+  caption?: string;
+  lastError?: string;
+  publishedAt?: string;
   createdAt?: string;
 }
 
@@ -50,6 +55,7 @@ const CONTENT_TYPES = [
 const STATUS_CONFIG = {
   pending: { label: 'Pending', color: 'bg-slate-500' },
   scheduled: { label: 'Scheduled', color: 'bg-blue-500' },
+  processing: { label: 'Publishing', color: 'bg-amber-500' },
   posted: { label: 'Posted', color: 'bg-green-500' },
   completed: { label: 'Done', color: 'bg-emerald-500' },
   failed: { label: 'Failed', color: 'bg-red-500' }
@@ -59,12 +65,30 @@ export default function SchedulesPage() {
   const [schedules, setSchedules] = useState<ScheduleItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPlatform, setSelectedPlatform] = useState<'all' | 'youtube' | 'instagram' | 'tiktok' | 'cross'>('all');
-  const [selectedStatus, setSelectedStatus] = useState<'all' | 'pending' | 'scheduled' | 'posted' | 'completed' | 'failed'>('all');
+  const [selectedStatus, setSelectedStatus] = useState<'all' | 'pending' | 'scheduled' | 'processing' | 'posted' | 'completed' | 'failed'>('all');
   const [selectedDay, setSelectedDay] = useState<string>('all');
+  const [adminKey, setAdminKey] = useState('');
+  const [showComposer, setShowComposer] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [saveMessage, setSaveMessage] = useState('');
+  const [draft, setDraft] = useState({
+    title: '',
+    platform: 'instagram' as ScheduleItem['platform'],
+    type: 'reel' as ScheduleItem['type'],
+    scheduledAt: '',
+    mediaUrl: '',
+    caption: '',
+    channel: 'clipnest7876'
+  });
 
   useEffect(() => {
     fetchSchedules();
-  }, [selectedPlatform, selectedStatus, selectedDay]);
+  }, [selectedPlatform, selectedStatus, selectedDay, adminKey]);
+
+  useEffect(() => {
+    setAdminKey(window.sessionStorage.getItem('scheduleAdminKey') || '');
+  }, []);
 
   async function fetchSchedules() {
     setLoading(true);
@@ -74,13 +98,64 @@ export default function SchedulesPage() {
       if (selectedStatus !== 'all') params.append('status', selectedStatus);
       if (selectedDay !== 'all') params.append('day', selectedDay);
 
-      const response = await fetch(`/api/agent-reach/schedule?${params}`);
+      const response = await fetch(`/api/agent-reach/schedule?${params}`, {
+        headers: adminKey ? { Authorization: `Bearer ${adminKey}` } : undefined
+      });
       const data = await response.json();
       setSchedules(data.data || []);
     } catch (error) {
       console.error('Failed to fetch schedules:', error);
     } finally {
       setLoading(false);
+    }
+  }
+
+  function setOperatorKey(value: string) {
+    setAdminKey(value);
+    if (value) window.sessionStorage.setItem('scheduleAdminKey', value);
+    else window.sessionStorage.removeItem('scheduleAdminKey');
+  }
+
+  async function createSchedule(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaveError('');
+    setSaveMessage('');
+    if (!adminKey) {
+      setSaveError('Enter the schedule admin key to create a post. The key is kept only for this browser tab.');
+      return;
+    }
+    if (!draft.scheduledAt || !draft.mediaUrl || !draft.caption.trim()) {
+      setSaveError('Choose a time, public video URL, and caption.');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const response = await fetch('/api/agent-reach/schedule', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${adminKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          title: draft.title,
+          platform: draft.platform,
+          type: draft.type,
+          channel: draft.channel,
+          scheduledAt: new Date(draft.scheduledAt).toISOString(),
+          mediaUrl: draft.mediaUrl,
+          caption: draft.caption
+        })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || 'Could not save this schedule.');
+      setSaveMessage(`Scheduled for ${new Date(result.data.scheduledAt).toLocaleString()}.`);
+      setDraft(previous => ({ ...previous, title: '', mediaUrl: '', caption: '' }));
+      await fetchSchedules();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save this schedule.');
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -115,11 +190,14 @@ export default function SchedulesPage() {
           </div>
           <div className="flex items-center justify-between">
             <p className="text-slate-600 dark:text-slate-400 text-sm">
-              Manage content publishing schedules across all channels
+              Schedule ready videos; only Instagram Reels are currently auto-published
             </p>
             <div className="flex items-center gap-2">
-              <button className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
+              <button type="button" onClick={() => void fetchSchedules()} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700" aria-label="Refresh schedules">
                 <RefreshCw className="w-4 h-4 text-slate-600" />
+              </button>
+              <button type="button" onClick={() => setShowComposer(value => !value)} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">
+                {showComposer ? 'Close' : 'Schedule post'}
               </button>
             </div>
           </div>
@@ -128,6 +206,48 @@ export default function SchedulesPage() {
 
       {/* Main Content */}
       <div className="max-w-7xl mx-auto px-4 py-6">
+        {showComposer && (
+          <form onSubmit={createSchedule} className="mb-6 rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Schedule a ready video</h2>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Times are entered in your browser timezone and stored as UTC. The video URL must be publicly fetchable by Meta. Other platforms remain queued until their publisher is connected.</p>
+            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+              <label className="text-sm text-slate-700 dark:text-slate-300">Admin key
+                <input type="password" autoComplete="current-password" value={adminKey} onChange={event => setOperatorKey(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900" required />
+              </label>
+              <label className="text-sm text-slate-700 dark:text-slate-300">Publish time
+                <input type="datetime-local" value={draft.scheduledAt} onChange={event => setDraft({ ...draft, scheduledAt: event.target.value })} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900" required />
+              </label>
+              <label className="text-sm text-slate-700 dark:text-slate-300">Platform
+                <select value={draft.platform} onChange={event => setDraft({ ...draft, platform: event.target.value as ScheduleItem['platform'] })} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900">
+                  <option value="instagram">Instagram</option><option value="youtube">YouTube</option><option value="tiktok">TikTok</option><option value="cross">Cross-platform</option>
+                </select>
+              </label>
+              <label className="text-sm text-slate-700 dark:text-slate-300">Content type
+                <select value={draft.type} onChange={event => setDraft({ ...draft, type: event.target.value as ScheduleItem['type'] })} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900">
+                  {CONTENT_TYPES.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>
+              <label className="text-sm text-slate-700 dark:text-slate-300">Channel
+                <input value={draft.channel} onChange={event => setDraft({ ...draft, channel: event.target.value })} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900" maxLength={120} required />
+              </label>
+              <label className="text-sm text-slate-700 dark:text-slate-300">Title (optional)
+                <input value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900" maxLength={200} />
+              </label>
+              <label className="text-sm text-slate-700 dark:text-slate-300 md:col-span-2">Public HTTPS video URL
+                <input type="url" value={draft.mediaUrl} onChange={event => setDraft({ ...draft, mediaUrl: event.target.value })} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900" placeholder="https://cdn.example.com/video.mp4" required />
+              </label>
+              <label className="text-sm text-slate-700 dark:text-slate-300 md:col-span-2">Caption
+                <textarea value={draft.caption} onChange={event => setDraft({ ...draft, caption: event.target.value })} className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900" rows={4} maxLength={2200} required />
+              </label>
+            </div>
+            {saveError && <p role="alert" className="mt-3 text-sm text-red-600">{saveError}</p>}
+            {saveMessage && <p role="status" className="mt-3 text-sm text-green-600">{saveMessage}</p>}
+            <div className="mt-4 flex justify-end">
+              <button disabled={isSaving} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">{isSaving ? 'Saving…' : 'Save schedule'}</button>
+            </div>
+          </form>
+        )}
+
         {/* Filters */}
         <div className="mb-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-4">
@@ -155,6 +275,7 @@ export default function SchedulesPage() {
             >
               <option value="all">All Status</option>
               <option value="scheduled">Scheduled</option>
+              <option value="processing">Publishing</option>
               <option value="pending">Pending</option>
               <option value="posted">Posted</option>
               <option value="completed">Completed</option>
@@ -201,7 +322,7 @@ export default function SchedulesPage() {
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-700">
                     <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase">Day</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase">Time</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase">Time (local for dated posts)</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase">Platform</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase">Type</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase">Status</th>
@@ -221,7 +342,7 @@ export default function SchedulesPage() {
                       {items.map(item => (
                         <tr key={item.id} className="border-b border-slate-200 dark:border-slate-700 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-900">
                           <td className="px-4 py-2 text-sm text-slate-900 dark:text-slate-100"></td>
-                          <td className="px-4 py-2">{item.time}</td>
+                          <td className="px-4 py-2">{item.scheduledAt ? new Date(item.scheduledAt).toLocaleString() : `${item.time} UTC`}</td>
                           <td className="px-4 py-2">
                             <PlatformBadge platform={item.platform} />
                           </td>
