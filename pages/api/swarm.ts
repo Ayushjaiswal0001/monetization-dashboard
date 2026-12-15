@@ -94,41 +94,11 @@ const FALLBACK_METRICS: Metrics = {
 };
 
 export default function swarmHandler(req: NextApiRequest, res: NextApiResponse) {
-  // Authentication: Allow in local dev mode OR with valid Bearer token
-  // - Local development: skip auth when running on localhost
-  // - Production/Vercel: require valid Bearer token with AGENT_REACH_API_KEY
-  // - Fallback: if no API key is set, allow access (development mode)
-  const apiKey = process.env.AGENT_REACH_API_KEY;
-  const authHeader = req.headers.authorization;
-
-  // In local development mode - check if request is from localhost
-  if (process.env.NODE_ENV === 'development') {
-    const clientIp = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '';
-    const isLocalhost = clientIp.includes('127.0.0.1') || clientIp.includes('::1') || clientIp.includes('localhost');
-
-    // Allow localhost requests in dev mode (with or without API key)
-    if (isLocalhost) {
-      // If API key is set, also accept matching Bearer token for flexibility
-      if (apiKey && authHeader === `Bearer ${apiKey}`) {
-        console.log('Local dev mode: authorized via Bearer token');
-      } else if (!apiKey) {
-        console.log('Local dev mode: allowing access without authentication (no API key set)');
-      } else {
-        console.log('Local dev mode: allowing access from localhost (Bearer token mismatch, but localhost exception)');
-      }
-    } else {
-      // Not from localhost - require proper auth
-      if (!apiKey || authHeader !== `Bearer ${apiKey}`) {
-        console.warn('Unauthorized access attempt to /api/swarm from non-localhost');
-        return res.status(401).json({ error: 'Unauthorized - valid API key required' });
-      }
-    }
-  } else if (apiKey) {
-    // In production with API key set, require proper authorization
-    if (authHeader !== `Bearer ${apiKey}`) {
-      console.warn('Unauthorized access attempt to /api/swarm');
-      return res.status(401).json({ error: 'Unauthorized - valid API key required' });
-    }
+  // This endpoint only exposes public channel and agent summary data. All
+  // operations that mutate agents remain behind the authenticated API routes.
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET');
+    return res.status(405).json({ error: 'Method not allowed' });
   }
 
   const swarmState: SwarmState = {

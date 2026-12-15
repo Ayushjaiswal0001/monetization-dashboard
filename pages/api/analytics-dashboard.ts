@@ -32,14 +32,6 @@ interface ChannelData {
 
 export default async function analyticsDashboardHandler(req: NextApiRequest, res: NextApiResponse) {
   try {
-    const authHeader = req.headers.authorization;
-    const apiKey = process.env.AGENT_REACH_API_KEY;
-
-    // Allow in dev mode
-    if (apiKey && authHeader !== `Bearer ${apiKey}`) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-
     const { method } = req;
 
     switch (method) {

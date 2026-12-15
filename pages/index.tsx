@@ -132,11 +132,7 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
     // Fetch initial state with enhanced data
     const fetchSwarmState = async () => {
       try {
-        const response = await fetch('/api/swarm', {
-          headers: {
-            Authorization: `Bearer ${process.env.NEXT_PUBLIC_AGENT_REACH_API_KEY || ''}`
-          }
-        });
+        const response = await fetch('/api/swarm');
         const data = await response.json();
         setSwarmState(data);
         setLoading(false);
@@ -463,14 +459,8 @@ export async function getServerSideProps() {
   // Fetch real data from API or use fallback
   let initialData: SwarmState;
   try {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3002'}/api/swarm`, {
-      headers: {
-        // Pass API key for authentication in production
-        ...(process.env.AGENT_REACH_API_KEY && {
-          Authorization: `Bearer ${process.env.AGENT_REACH_API_KEY}`
-        })
-      }
-    });
+    const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'https://monetization-dashboard-rho.vercel.app').replace(/\/+$/, '');
+    const res = await fetch(`${apiBase}/api/swarm`);
     if (res.ok) {
       initialData = await res.json();
     } else {

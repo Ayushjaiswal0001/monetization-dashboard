@@ -109,8 +109,8 @@ export default async function scheduleHandler(req: NextApiRequest, res: NextApiR
     const authHeader = req.headers.authorization;
     const apiKey = process.env.AGENT_REACH_API_KEY;
 
-    // Allow in dev mode
-    if (apiKey && authHeader !== `Bearer ${apiKey}`) {
+    // Schedule data is read-only here; require auth for every mutation.
+    if (req.method !== 'GET' && apiKey && authHeader !== `Bearer ${apiKey}`) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 

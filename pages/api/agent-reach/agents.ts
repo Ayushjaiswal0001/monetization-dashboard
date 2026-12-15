@@ -327,13 +327,18 @@ function addLogEntry(agentId: string, executionId: string | undefined, level: 'd
 // DELETE /api/agent-reach/agents/:id - Remove agent
 export default async function agentsHandler(req: NextApiRequest, res: NextApiResponse) {
   try {
-    const auth = await authenticate(req);
-    if (!auth) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-
     const { method } = req;
     const { id } = req.query;
+    const sensitiveRead = method === 'GET' && (req.query.logs === 'true' || req.query.status === 'true');
+
+    // The dashboard may read agent names and public status without exposing its
+    // server key. Execution, updates, logs, and detailed run status stay protected.
+    if (method !== 'GET' || sensitiveRead) {
+      const auth = await authenticate(req);
+      if (!auth) {
+        return res.status(401).json({ error: 'Unauthorized' });
+      }
+    }
 
     // Handle execution endpoint (POST with action=execute or /execute path)
     // This handles both /api/agent-reach/agents with action=execute
