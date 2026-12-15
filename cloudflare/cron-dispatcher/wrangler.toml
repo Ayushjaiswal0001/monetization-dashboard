@@ -1,0 +1,9 @@
+name = "monetization-dashboard-cron"
+main = "src/index.js"
+compatibility_date = "2026-12-15"
+
+[triggers]
+crons = ["*/5 * * * *", "17 * * * *", "7,37 * * * *", "43 */2 * * *"]
+
+[vars]
+API_BASE_URL = "https://monetization-dashboard-rho.vercel.app"
