@@ -363,6 +363,12 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
                 >
                   Analytics
                 </Link>
+                <Link
+                  href="/trends"
+                  className="text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 text-sm"
+                >
+                  Trends
+                </Link>
               </div>
             </div>
           </div>
