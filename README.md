@@ -66,7 +66,7 @@ npm run build
 **Set these in GitHub Repository Settings → Secrets and variables → Actions:**
 
 ```
-NEXT_PUBLIC_API_URL=https://monetization-dashboard-rho.vercel.app/
+NEXT_PUBLIC_API_URL=https://monetization-dashboard-z6ac.vercel.app/
 AGENT_REACH_API_KEY=[set in GitHub Secrets]
 YOUTUBE_API_KEY=[set in GitHub Secrets]
 YOUTUBE_CHANNEL_ID_NATKHAAT_TOONS=UC4OCY0qDwQqFnSCZw12sKxA
@@ -77,7 +77,7 @@ INSTAGRAM_BUSINESS_ACCOUNT_ID=17841434645075237
 WEBHOOK_SECRET=[set in GitHub Secrets]
 DATABASE_URL=[set in GitHub Secrets]
 REDIS_URL=https://outgoing-anteater-198675.upstash.io
-ANALYTICS_WEBHOOK_URL=https://monetization-dashboard-rho.vercel.app/api/webhooks/analytics
+ANALYTICS_WEBHOOK_URL=https://monetization-dashboard-z6ac.vercel.app/api/webhooks/analytics
 CRON_SECRET=[set in GitHub Secrets - for cron endpoint authentication]
 ```
 
@@ -85,10 +85,10 @@ CRON_SECRET=[set in GitHub Secrets - for cron endpoint authentication]
 
 ## 🌐 Live URLs
 
-- **Dashboard (Vercel)**: `https://monetization-dashboard-rho.vercel.app/`
-- **API (Vercel)**: `https://monetization-dashboard-rho.vercel.app/api/swarm`
-- **Webhook (Vercel)**: `https://monetization-dashboard-rho.vercel.app/api/webhooks/analytics`
-- **Health Check (Vercel)**: `https://monetization-dashboard-rho.vercel.app/api/health`
+- **Dashboard (Vercel)**: `https://monetization-dashboard-z6ac.vercel.app/`
+- **API (Vercel)**: `https://monetization-dashboard-z6ac.vercel.app/api/swarm`
+- **Webhook (Vercel)**: `https://monetization-dashboard-z6ac.vercel.app/api/webhooks/analytics`
+- **Health Check (Vercel)**: `https://monetization-dashboard-z6ac.vercel.app/api/health`
 - **GitHub Actions**: Repository → Actions tab (for monitoring cron jobs)
 
 ---
@@ -108,7 +108,7 @@ CRON_SECRET=[set in GitHub Secrets - for cron endpoint authentication]
 
 After pushing to GitHub:
 
-1. ✅ Dashboard loads at `https://monetization-dashboard-rho.vercel.app/`
+1. ✅ Dashboard loads at `https://monetization-dashboard-z6ac.vercel.app/`
 2. ✅ API responds at `/api/swarm`
 3. ✅ All 4 channels shown in dashboard
 4. ✅ All 24 agents displayed

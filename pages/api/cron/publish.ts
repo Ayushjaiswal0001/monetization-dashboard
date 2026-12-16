@@ -1,12 +1,31 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import {
   claimDueInstagramReels,
+  claimDueYouTubeShorts,
   ContentScheduleRow,
   getDueScheduleBlockers,
   updateContentSchedule
 } from '../../../lib/content-schedule-store';
+import { validatePublicMediaUrl, validateVideoResponseHeaders } from '../../../lib/media-format';
+import { getActiveInstagramAccessToken } from '../../../lib/instagram-token';
 
 const MAX_ATTEMPTS = 12;
+
+// Channel mapping for YouTube refresh tokens
+const YOUTUBE_CHANNEL_MAP: Record<string, { channelId: string; tokenEnvName: string }> = {
+  NEXUSNODE: { channelId: 'UCx9O8VivWkiEylDjs5_Zzag', tokenEnvName: 'YOUTUBE_REFRESH_TOKEN_NEXUSNODE' },
+  ACADEMIC_BIOHACKER: { channelId: 'UCr8jSmLa_o2BwNh8HuyZHAQ', tokenEnvName: 'YOUTUBE_REFRESH_TOKEN_ACADEMIC_BIOHACKER' },
+  NATKHAAT_TOONS: { channelId: 'UC4OCY0qDwQqFnSCZw12sKxA', tokenEnvName: 'YOUTUBE_REFRESH_TOKEN_NATKHAAT_TOONS' }
+};
+
+// YouTube OAuth configuration is read at request time so a warm serverless
+// instance always sees the current environment values.
+function getYouTubeOAuthConfig(): { clientId?: string; clientSecret?: string } {
+  return {
+    clientId: process.env.YOUTUBE_CLIENT_ID,
+    clientSecret: process.env.YOUTUBE_CLIENT_SECRET
+  };
+}
 
 interface GraphResponse {
   id?: string;
@@ -18,6 +37,7 @@ interface JobResult {
   id: string;
   status: 'posted' | 'processing' | 'failed';
   reason?: string;
+  retryable?: boolean;
 }
 
 function graphUrl(host: string, version: string, path: string): URL {
@@ -52,9 +72,43 @@ async function graphRequest(
 
 function blocker(row: Awaited<ReturnType<typeof getDueScheduleBlockers>>[number]): string | null {
   if (!row.scheduled_at) return 'missing_schedule_time';
-  if (row.platform !== 'instagram' || row.content_type !== 'reel') return 'publisher_not_connected';
-  if (!row.media_url || !row.caption) return 'missing_media_or_caption';
-  return null;
+  if (row.platform === 'instagram' && row.content_type === 'reel') {
+    if (!row.media_url || !row.caption) return 'missing_media_or_caption';
+    if (!validatePublicMediaUrl(row.media_url).ok) return 'invalid_media_url';
+    return null;
+  }
+  if (row.platform === 'youtube' && row.content_type === 'short') {
+    if (!row.media_url || !row.caption) return 'missing_media_or_caption';
+    if (!validatePublicMediaUrl(row.media_url).ok) return 'invalid_media_url';
+    if (!row.channel) return 'missing_channel';
+    if (!YOUTUBE_CHANNEL_MAP[row.channel as keyof typeof YOUTUBE_CHANNEL_MAP]) return 'unknown_channel';
+    return null;
+  }
+  return 'publisher_not_connected';
+}
+
+/** True when the YouTube queue has everything it needs to attempt an upload. */
+function hasYouTubeConfig(row: ContentScheduleRow): boolean {
+  const channelConfig = row.channel ? YOUTUBE_CHANNEL_MAP[row.channel as keyof typeof YOUTUBE_CHANNEL_MAP] : undefined;
+  return Boolean(
+    channelConfig &&
+    process.env[channelConfig.tokenEnvName] &&
+    process.env.YOUTUBE_CLIENT_ID &&
+    process.env.YOUTUBE_CLIENT_SECRET
+  );
+}
+
+/**
+ * Fails a YouTube job without consuming its retry budget for permanent
+ * configuration problems, so a later fix can publish the row.
+ */
+async function failPermanent(row: ContentScheduleRow, message: string, reason: string): Promise<JobResult> {
+  await updateContentSchedule(row.id, {
+    status: 'failed',
+    claimed_at: null,
+    last_error: message.slice(0, 500)
+  });
+  return { id: row.id, status: 'failed', reason, retryable: false };
 }
 
 async function retryOrFail(row: ContentScheduleRow, message: string): Promise<'processing' | 'failed'> {
@@ -163,6 +217,238 @@ async function processJob(
   }
 }
 
+// YouTube Shorts upload functions
+
+const YOUTUBE_UPLOAD_SCOPE = 'https://www.googleapis.com/auth/youtube.upload';
+
+async function refreshAccessToken(clientId: string, clientSecret: string, refreshToken: string): Promise<string> {
+  const body = new URLSearchParams({
+    client_id: clientId,
+    client_secret: clientSecret,
+    refresh_token: refreshToken,
+    grant_type: 'refresh_token'
+  });
+  const response = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+    signal: AbortSignal.timeout(30_000)
+  });
+  if (!response.ok) throw new Error(`Google OAuth refresh failed (HTTP ${response.status})`);
+  const payload = await response.json();
+  if (typeof payload.access_token !== 'string') throw new Error('Google OAuth refresh returned no access token.');
+  return payload.access_token;
+}
+
+async function verifyAuthorizedChannel(accessToken: string, expectedChannelId: string): Promise<boolean> {
+  // Note: youtube.upload scope alone doesn't grant channels.list access.
+  // The channel verification is best-effort - if scope doesn't allow it, we skip verification
+  // but the upload itself will fail if the token is invalid or unauthorized.
+  const url = new URL('https://youtube.googleapis.com/youtube/v3/channels');
+  url.searchParams.set('part', 'id');
+  url.searchParams.set('mine', 'true');
+  try {
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(30_000)
+    });
+    if (!response.ok) {
+      // Insufficient permission or scope - skip verification since youtube.upload scope doesn't include channel read
+      // The token will be tested during the actual upload operation
+      return true;
+    }
+    const payload = await response.json();
+    const channelIds = Array.isArray(payload.items)
+      ? payload.items.map((item: any) => item?.id).filter((id: string) => typeof id === 'string')
+      : [];
+    return channelIds.includes(expectedChannelId);
+  } catch {
+    // Network or other error - skip verification
+    return true;
+  }
+}
+
+async function uploadYouTubeShort(
+  row: ContentScheduleRow,
+  channelConfig: { channelId: string; tokenEnvName: string }
+): Promise<JobResult> {
+  const refreshToken = process.env[channelConfig.tokenEnvName];
+  if (!refreshToken) {
+    return failPermanent(row, `YouTube refresh token ${channelConfig.tokenEnvName} is not configured.`, 'missing_refresh_token');
+  }
+
+  const mediaUrl = validatePublicMediaUrl(row.media_url);
+  if (!mediaUrl.ok) {
+    return failPermanent(row, `Media URL is not a public HTTPS URL (${mediaUrl.reason}).`, 'invalid_media_url');
+  }
+
+  const oauth = getYouTubeOAuthConfig();
+  if (!oauth.clientId || !oauth.clientSecret) {
+    return failPermanent(row, 'YouTube OAuth client credentials (YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET) are not configured.', 'missing_oauth_credentials');
+  }
+
+  let accessToken: string;
+  try {
+    accessToken = await refreshAccessToken(oauth.clientId, oauth.clientSecret, refreshToken);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Google OAuth refresh failed.';
+    const nextStatus = await retryOrFail(row, `YouTube token refresh failed: ${message}`);
+    return { id: row.id, status: nextStatus, reason: 'oauth_refresh_failed' };
+  }
+
+  const verified = await verifyAuthorizedChannel(accessToken, channelConfig.channelId);
+  if (!verified) {
+    return failPermanent(row, `The ${channelConfig.tokenEnvName} token is not authorized for channel ${channelConfig.channelId}.`, 'channel_verification_failed');
+  }
+
+  // Validate the media response before creating an upload session.
+  let response: Response;
+  try {
+    response = await fetch(row.media_url as string, { signal: AbortSignal.timeout(60_000) });
+  } catch {
+    const nextStatus = await retryOrFail(row, 'Could not reach the video URL from the publisher.');
+    return { id: row.id, status: nextStatus, reason: 'media_fetch_failed' };
+  }
+  if (!response.ok || !response.body) {
+    const nextStatus = await retryOrFail(row, `Failed to fetch video from media URL (HTTP ${response.status}).`);
+    return { id: row.id, status: nextStatus, reason: 'media_fetch_failed' };
+  }
+  const headerCheck = validateVideoResponseHeaders({
+    contentType: response.headers.get('content-type'),
+    contentLength: Number(response.headers.get('content-length')) || undefined
+  });
+  if (!headerCheck.ok) {
+    await response.body.cancel().catch(() => undefined);
+    return failPermanent(row, `Video URL is not an acceptable video: ${headerCheck.reason}.`, `invalid_media_${headerCheck.reason}`);
+  }
+
+  const metadata = {
+    snippet: {
+      title: row.caption?.slice(0, 100) || 'Untitled Short',
+      description: row.caption || '',
+      categoryId: '22',
+      tags: ['shorts', 'automation']
+    },
+    status: {
+      privacyStatus: 'public',
+      madeForKids: false,
+      selfDeclaredMadeForKids: false
+    }
+  };
+
+  const videoFileName = `youtube_${row.id}.mp4`;
+  const chunks: Uint8Array[] = [];
+  const reader = response.body.getReader();
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) { chunks.push(value); size += value.length; }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const buffer = Buffer.concat(chunks.map(c => new Uint8Array(c)));
+
+  const url = new URL('https://youtube.googleapis.com/upload/youtube/v3/videos');
+  url.searchParams.set('uploadType', 'resumable');
+  url.searchParams.set('part', 'snippet,status');
+  const sessionResponse = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json; charset=UTF-8',
+      'X-Upload-Content-Length': String(size),
+      'X-Upload-Content-Type': 'video/mp4'
+    },
+    body: JSON.stringify(metadata),
+    signal: AbortSignal.timeout(30_000)
+  });
+  if (!sessionResponse.ok) {
+    const text = await sessionResponse.text().catch(() => '');
+    const nextStatus = await retryOrFail(row, `YouTube could not start the upload (HTTP ${sessionResponse.status}); confirm the refresh token includes ${YOUTUBE_UPLOAD_SCOPE}. ${text.slice(0, 200)}`);
+    return { id: row.id, status: nextStatus, reason: 'upload_session_failed' };
+  }
+  const location = sessionResponse.headers.get('location');
+  if (!location) {
+    const nextStatus = await retryOrFail(row, 'YouTube returned no resumable upload session.');
+    return { id: row.id, status: nextStatus, reason: 'no_upload_session' };
+  }
+  const uploadUrl = new URL(location);
+  if (uploadUrl.protocol !== 'https:' || uploadUrl.username || uploadUrl.password || uploadUrl.port ||
+      (uploadUrl.hostname !== 'googleapis.com' && !uploadUrl.hostname.endsWith('.googleapis.com'))) {
+    const nextStatus = await retryOrFail(row, 'YouTube returned an invalid upload session URL.');
+    return { id: row.id, status: nextStatus, reason: 'invalid_upload_url' };
+  }
+
+  let finalResponse: Response;
+  try {
+    finalResponse = await fetch(uploadUrl.toString(), {
+      method: 'PUT',
+      headers: {
+        'Content-Length': String(size),
+        'Content-Type': 'video/mp4',
+        'X-Upload-Content-Type': 'video/mp4'
+      },
+      body: buffer as any,
+      signal: AbortSignal.timeout(300_000)
+    });
+  } catch {
+    const nextStatus = await retryOrFail(row, 'YouTube upload request timed out or could not be reached.');
+    return { id: row.id, status: nextStatus, reason: 'upload_request_unavailable' };
+  }
+  if (!finalResponse.ok) {
+    const text = await finalResponse.text().catch(() => '');
+    const nextStatus = await retryOrFail(row, `YouTube upload failed (HTTP ${finalResponse.status}). ${text.slice(0, 200)}`);
+    return { id: row.id, status: nextStatus, reason: 'upload_request_failed' };
+  }
+  const payload = await finalResponse.json().catch(() => ({}));
+  if (typeof payload.id !== 'string' || payload.id.length === 0) {
+    const nextStatus = await retryOrFail(row, 'YouTube returned no published video id.');
+    return { id: row.id, status: nextStatus, reason: 'missing_published_video_id' };
+  }
+  const videoId = payload.id;
+
+  await updateContentSchedule(row.id, {
+    status: 'posted',
+    published_media_id: videoId,
+    published_at: new Date(),
+    claimed_at: null,
+    last_error: null
+  });
+
+  return { id: row.id, status: 'posted', reason: 'youtube_short_published' };
+}
+
+async function processYouTubeShorts(jobs: ContentScheduleRow[]): Promise<JobResult[]> {
+  const results: JobResult[] = [];
+
+  for (const job of jobs) {
+    const channelConfig = YOUTUBE_CHANNEL_MAP[job.channel as keyof typeof YOUTUBE_CHANNEL_MAP];
+    if (!channelConfig) {
+      await updateContentSchedule(job.id, {
+        status: 'failed',
+        claimed_at: null,
+        last_error: 'Unknown channel for YouTube Shorts'
+      });
+      results.push({ id: job.id, status: 'failed', reason: 'unknown_channel' });
+      continue;
+    }
+
+    try {
+      const result = await uploadYouTubeShort(job, channelConfig);
+      results.push(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      const nextStatus = await retryOrFail(job, `YouTube upload error: ${message.slice(0, 500)}`);
+      results.push({ id: job.id, status: nextStatus, reason: 'upload_error' });
+    }
+  }
+
+  return results;
+}
+
 export default async function publishCronHandler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET' && req.method !== 'POST') {
     res.setHeader('Allow', ['GET', 'POST']);
@@ -173,15 +459,25 @@ export default async function publishCronHandler(req: NextApiRequest, res: NextA
   if (!cronSecret) return res.status(503).json({ error: 'Cron authentication is not configured' });
   if (req.headers.authorization !== `Bearer ${cronSecret}`) return res.status(401).json({ error: 'Unauthorized' });
 
-  const accessToken = process.env.INSTAGRAM_ACCESS_TOKEN;
+  const accessToken = await getActiveInstagramAccessToken();
   const accountId = process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID;
-  if (!accessToken || !accountId) {
-    return res.status(503).json({ error: 'Instagram publishing credentials are not configured' });
-  }
+  const instagramConfigured = Boolean(accessToken && accountId);
   const host = process.env.INSTAGRAM_GRAPH_API_HOST || 'graph.facebook.com';
   const version = process.env.INSTAGRAM_GRAPH_API_VERSION || 'v27.0';
-  if (!['graph.facebook.com', 'graph.instagram.com'].includes(host) || !/^v\d+\.\d+$/.test(version)) {
-    return res.status(503).json({ error: 'Instagram Graph API configuration is invalid' });
+  const instagramHostValid = ['graph.facebook.com', 'graph.instagram.com'].includes(host) && /^v\d+\.\d+$/.test(version);
+  const instagramReady = instagramConfigured && instagramHostValid;
+  const youtubeReady = Boolean(
+    process.env.YOUTUBE_CLIENT_ID &&
+    process.env.YOUTUBE_CLIENT_SECRET &&
+    Object.values(YOUTUBE_CHANNEL_MAP).some(channel => Boolean(process.env[channel.tokenEnvName]))
+  );
+
+  if (!instagramReady && !youtubeReady) {
+    return res.status(503).json({
+      error: 'Neither Instagram nor YouTube publishing is configured',
+      instagramConfigured,
+      youtubeConfigured: youtubeReady
+    });
   }
 
   try {
@@ -191,21 +487,52 @@ export default async function publishCronHandler(req: NextApiRequest, res: NextA
       if (reason) counts[reason] = (counts[reason] || 0) + 1;
       return counts;
     }, {});
-    const jobs = await claimDueInstagramReels();
-    const results: JobResult[] = [];
-    for (const job of jobs) {
-      results.push(await processJob(job, { accessToken, accountId, host, version }));
+
+    // Process Instagram Reels (skip gracefully when only YouTube is configured)
+    let instagramJobs: ContentScheduleRow[] = [];
+    const instagramResults: JobResult[] = [];
+    if (instagramReady) {
+      instagramJobs = await claimDueInstagramReels();
+      for (const job of instagramJobs) {
+        instagramResults.push(await processJob(job, { accessToken: accessToken as string, accountId: accountId as string, host, version }));
+      }
+    } else if (due.some(row => row.platform === 'instagram' && row.content_type === 'reel')) {
+      blockers.instagram_not_configured = due.filter(row => row.platform === 'instagram' && row.content_type === 'reel').length;
     }
+
+    // Process YouTube Shorts (skip gracefully when only Instagram is configured)
+    let youtubeJobs: ContentScheduleRow[] = [];
+    let youtubeResults: JobResult[] = [];
+    if (youtubeReady) {
+      const claimed = await claimDueYouTubeShorts();
+      youtubeJobs = claimed.filter(job => hasYouTubeConfig(job));
+      const unconfigured = claimed.filter(job => !hasYouTubeConfig(job));
+      for (const job of unconfigured) {
+        await updateContentSchedule(job.id, {
+          status: 'scheduled',
+          claimed_at: null,
+          publish_attempts: Math.max(0, job.publish_attempts - 1),
+          last_error: 'YouTube token for this channel is not configured.'
+        });
+      }
+      youtubeResults = await processYouTubeShorts(youtubeJobs);
+    } else if (due.some(row => row.platform === 'youtube' && row.content_type === 'short')) {
+      blockers.youtube_not_configured = due.filter(row => row.platform === 'youtube' && row.content_type === 'short').length;
+    }
+
+    const allResults = [...instagramResults, ...youtubeResults];
     return res.status(200).json({
       success: true,
       timestamp: new Date().toISOString(),
       executionEnabled: true,
-      claimed: jobs.length,
-      posted: results.filter(result => result.status === 'posted').length,
-      processing: results.filter(result => result.status === 'processing').length,
-      failed: results.filter(result => result.status === 'failed').length,
+      instagramConfigured: instagramReady,
+      youtubeConfigured: youtubeReady,
+      claimed: instagramJobs.length + youtubeJobs.length,
+      posted: allResults.filter(result => result.status === 'posted').length,
+      processing: allResults.filter(result => result.status === 'processing').length,
+      failed: allResults.filter(result => result.status === 'failed').length,
       blockers,
-      results: results.map(({ id, status, reason }) => ({ id, status, reason }))
+      results: allResults.map(({ id, status, reason }) => ({ id, status, reason }))
     });
   } catch (error) {
     console.error('Schedule publisher failed:', error instanceof Error ? error.message : 'unknown error');

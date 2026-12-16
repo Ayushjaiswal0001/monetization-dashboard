@@ -3,6 +3,7 @@
  */
 
 import { NextApiRequest, NextApiResponse } from 'next';
+import { runInstagramTokenRefresh } from '../../../lib/instagram-token';
 
 export default async function weeklyHandler(req: NextApiRequest, res: NextApiResponse) {
   // Only allow POST and GET
@@ -32,6 +33,33 @@ export default async function weeklyHandler(req: NextApiRequest, res: NextApiRes
     Authorization: `Bearer ${API_KEY}`,
     'Content-Type': 'application/json'
   };
+
+  // Weekly maintenance: refresh the Instagram long-lived token when it is due.
+  // Never fail the weekly job because the token could not be rotated; report it.
+  let instagramToken: { ok: boolean; rotated: boolean; reason?: string; message?: string } = {
+    ok: false,
+    rotated: false,
+    reason: 'skipped'
+  };
+  try {
+    const refreshed = await runInstagramTokenRefresh();
+    instagramToken = {
+      ok: refreshed.ok,
+      rotated: refreshed.rotated ?? false,
+      ...(refreshed.reason ? { reason: refreshed.reason } : {}),
+      ...(refreshed.message ? { message: refreshed.message } : {})
+    };
+    if (!refreshed.ok) {
+      console.error('Instagram token refresh requires attention:', refreshed.reason, refreshed.message);
+    }
+  } catch (error) {
+    instagramToken = {
+      ok: false,
+      rotated: false,
+      reason: 'refresh_error',
+      message: error instanceof Error ? error.message : 'unknown error'
+    };
+  }
 
   try {
     // Run weekly planning - generate weekly content plan for all channels
@@ -67,7 +95,8 @@ export default async function weeklyHandler(req: NextApiRequest, res: NextApiRes
       message: 'Weekly planning completed',
       dayOfWeek: new Date().getDay(),
       channelsProcessed: channels.length,
-      youtubeAgents: youtubeAgents.length
+      youtubeAgents: youtubeAgents.length,
+      instagramToken
     });
   } catch (error) {
     return res.status(500).json({

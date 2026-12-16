@@ -152,17 +152,49 @@ export async function claimDueInstagramReels(limit = 5): Promise<ContentSchedule
   return result.rows;
 }
 
+/** Claims a small batch of YouTube Shorts for publishing, with database lease for idempotency. */
+export async function claimDueYouTubeShorts(limit = 5): Promise<ContentScheduleRow[]> {
+  await ensureContentScheduleSchema();
+  const result = await getPostgresPool().query<ContentScheduleRow>(`
+    WITH candidates AS (
+      SELECT id
+      FROM content_schedules
+      WHERE platform = 'youtube'
+        AND content_type = 'short'
+        AND status IN ('scheduled', 'processing')
+        AND scheduled_at <= NOW()
+        AND media_url IS NOT NULL
+        AND caption IS NOT NULL
+        AND channel IS NOT NULL
+        AND (status = 'scheduled' OR claimed_at IS NULL OR claimed_at < NOW() - INTERVAL '4 minutes')
+      ORDER BY scheduled_at ASC
+      FOR UPDATE SKIP LOCKED
+      LIMIT $1
+    )
+    UPDATE content_schedules AS schedule
+    SET status = 'processing',
+        claimed_at = NOW(),
+        publish_attempts = schedule.publish_attempts + 1,
+        updated_at = NOW()
+    FROM candidates
+    WHERE schedule.id = candidates.id
+    RETURNING ${CLAIMED_SCHEDULE_COLUMNS}
+  `, [Math.max(1, Math.min(10, Math.floor(limit)))]);
+  return result.rows;
+}
+
 export async function getDueScheduleBlockers(limit = 200): Promise<Array<{
   platform: SchedulePlatform;
   content_type: ScheduleContentType;
   status: ScheduleStatus;
+  channel: string | null;
   scheduled_at: Date | null;
   media_url: string | null;
   caption: string | null;
 }>> {
   await ensureContentScheduleSchema();
   const result = await getPostgresPool().query(`
-    SELECT platform, content_type, status, scheduled_at, media_url, caption
+    SELECT platform, content_type, status, channel, scheduled_at, media_url, caption
     FROM content_schedules
     WHERE status IN ('pending', 'scheduled', 'processing')
       AND (scheduled_at IS NULL OR scheduled_at <= NOW())

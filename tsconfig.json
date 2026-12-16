@@ -24,7 +24,8 @@
     "pages/**/*.ts",
     "pages/**/*.tsx",
     "lib/**/*.ts",
-    "lib/**/*.tsx"
+    "lib/**/*.tsx",
+    "tests/**/*.ts"
   ],
   "exclude": [
     "node_modules",

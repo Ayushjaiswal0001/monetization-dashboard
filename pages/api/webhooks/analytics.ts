@@ -36,12 +36,13 @@ export default async function webhookHandler(req: NextApiRequest, res: NextApiRe
   }
 
   const crypto = await import('crypto');
+  const { signature, ...unsignedPayload } = req.body || {};
   const expectedSignature = crypto
     .createHmac('sha256', WEBHOOK_SECRET)
-    .update(JSON.stringify(req.body))
+    .update(JSON.stringify(unsignedPayload))
     .digest('hex');
 
-  if (typeof payload?.signature !== 'string' || payload.signature !== expectedSignature) {
+  if (typeof signature !== 'string' || signature !== expectedSignature) {
     return res.status(401).json({ error: 'Invalid signature' });
   }
 

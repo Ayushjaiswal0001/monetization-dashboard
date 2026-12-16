@@ -1,4 +1,5 @@
 import { NextApiRequest, NextApiResponse } from 'next';
+import { getActiveInstagramAccessToken } from '../../lib/instagram-token';
 
 interface InstagramProfile {
   id: string;
@@ -20,7 +21,7 @@ export default async function instagramStatsHandler(req: NextApiRequest, res: Ne
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const accessToken = process.env.INSTAGRAM_ACCESS_TOKEN;
+  const accessToken = await getActiveInstagramAccessToken();
   const accountId = process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID;
   if (!accessToken || !accountId) {
     return res.status(503).json({

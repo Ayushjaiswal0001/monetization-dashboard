@@ -39,6 +39,17 @@ Thumbs.db
 *.tmp
 *.temp
 *.bak
+.tmp-*
+tmp-*
+*.tsbuildinfo
+.env.local.tmp
+build-output*.log
+build-output*.txt
+nul
+
+# Local media working copies
+temp-videos/
+mon_temp_videos/
 
 # Build artifacts
 *.exe
