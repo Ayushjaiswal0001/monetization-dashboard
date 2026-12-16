@@ -52,7 +52,7 @@ jobs:
               --header "Authorization: Bearer ${INSTAGRAM_PUBLISH_API_KEY}" \
               --header 'Content-Type: application/json' \
               --data "$payload" \
-              https://monetization-dashboard-rho.vercel.app/api/instagram-publish)"
+              https://monetization-dashboard-z6ac.vercel.app/api/instagram-publish)"
             http_code="${response##*$'\n'}"
             body="${response%$'\n'*}"
             printf '%s\n' "$body"

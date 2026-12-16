@@ -157,52 +157,76 @@ export default function AgentsPage() {
   const [expandedChannels, setExpandedChannels] = useState<Record<string, boolean>>({});
   const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([]);
   const [showBulkActions, setShowBulkActions] = useState(false);
+  // Serverless deployments have no persistent WebSocket server, so the page
+  // falls back to polling agent state. The operator key is only sent when set.
+  const [operatorKey, setOperatorKey] = useState('');
+  const [operatorKeyDraft, setOperatorKeyDraft] = useState('');
+
+  useEffect(() => {
+    const storedKey = window.sessionStorage.getItem('agentOperatorKey') || '';
+    setOperatorKey(storedKey);
+    setOperatorKeyDraft(storedKey);
+  }, []);
 
   useEffect(() => {
     fetchAgents();
 
-    const socketInstance = io('/', {
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: 5,
-      reconnectionDelay: 1000
-    });
+    const socketHost = process.env.NEXT_PUBLIC_WS_URL;
+    const socketInstance = socketHost
+      ? io(socketHost, {
+          transports: ['websocket'],
+          reconnection: true,
+          reconnectionAttempts: 5,
+          reconnectionDelay: 1000
+        })
+      : null;
 
-    socketInstance.on('agent_status', (agent: Agent) => {
-      setAgents(prev => prev.map(a => a.id === agent.id ? agent : a));
-    });
+    if (socketInstance) {
+      socketInstance.on('agent_status', (agent: Agent) => {
+        setAgents(prev => prev.map(a => a.id === agent.id ? agent : a));
+      });
 
-    socketInstance.on('execution_status', (data: { agentId: string; status: ExecutionStatus }) => {
-      setExecutionStatus(prev => ({
-        ...prev,
-        [data.agentId]: data.status
-      }));
-    });
+      socketInstance.on('execution_status', (data: { agentId: string; status: ExecutionStatus }) => {
+        setExecutionStatus(prev => ({
+          ...prev,
+          [data.agentId]: data.status
+        }));
+      });
 
-    socketInstance.on('execution_completed', (data: { agentId: string; success: boolean }) => {
-      setExecutionStatus(prev => ({
-        ...prev,
-        [data.agentId]: {
-          ...prev[data.agentId],
-          isRunning: false
-        }
-      }));
-    });
+      socketInstance.on('execution_completed', (data: { agentId: string; success: boolean }) => {
+        setExecutionStatus(prev => ({
+          ...prev,
+          [data.agentId]: {
+            ...prev[data.agentId],
+            isRunning: false
+          }
+        }));
+      });
 
-    socketInstance.on('connect', () => {
-      console.log('Connected to real-time status stream');
-    });
+      socketInstance.on('connect', () => {
+        console.log('Connected to real-time status stream');
+      });
 
-    socketInstance.on('disconnect', () => {
-      console.log('Disconnected from status stream');
-    });
+      socketInstance.on('disconnect', () => {
+        console.log('Disconnected from status stream');
+      });
+    }
 
     setSocket(socketInstance);
 
     return () => {
-      socketInstance.disconnect();
+      socketInstance?.disconnect();
     };
   }, [selectedType, selectedPlatform, selectedChannel, searchTerm]);
+
+  // Poll while no real-time stream is configured or connected.
+  useEffect(() => {
+    if (socket) return;
+    const timer = setInterval(() => {
+      fetchAgents();
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [socket, selectedType, selectedPlatform, selectedChannel, searchTerm]);
 
   async function fetchAgents() {
     setLoading(true);
@@ -254,13 +278,19 @@ export default function AgentsPage() {
     try {
       const response = await fetch(`/api/agent-reach/agents?agentId=${agentId}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(operatorKey ? { Authorization: `Bearer ${operatorKey}` } : {})
+        },
         body: JSON.stringify({ action: 'execute', parameters: overrideParams || {} })
       });
       const data = await response.json();
       if (response.ok) {
         console.log('Agent execution started:', data.data);
         return data.data;
+      } else if (response.status === 401) {
+        console.error('Operator key missing or invalid (HTTP 401).');
+        return { unauthorized: true } as any;
       } else {
         console.error('Failed to execute agent:', data.error);
         return null;
@@ -276,7 +306,10 @@ export default function AgentsPage() {
     try {
       const response = await fetch(`/api/agent-reach/agents?agentId=${agentId}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(operatorKey ? { Authorization: `Bearer ${operatorKey}` } : {})
+        },
         body: JSON.stringify({ action: 'pause' })
       });
       const data = await response.json();
@@ -284,6 +317,7 @@ export default function AgentsPage() {
         console.log('Agent paused:', data.data);
         return true;
       }
+      if (response.status === 401) console.error('Operator key missing or invalid (HTTP 401).');
       return false;
     } catch (error) {
       console.error(`Failed to pause agent ${agentId}:`, error);
@@ -312,7 +346,9 @@ export default function AgentsPage() {
     try {
       if (action === 'run') {
         const result = await executeAgent(agent.id);
-        if (!result) {
+        if (result?.unauthorized) {
+          alert(`Set a valid operator key above before running agents (${agent.name}).`);
+        } else if (!result) {
           alert(`Failed to start execution for ${agent.name}`);
         }
         socket?.emit('agent_status', { ...agent, status: 'running' });
@@ -377,6 +413,36 @@ export default function AgentsPage() {
           <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">
             Manage and monitor automation agents by type and channel
           </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <label htmlFor="operator-key" className="text-xs font-medium text-slate-600 dark:text-slate-400">
+              Operator key
+            </label>
+            <input
+              id="operator-key"
+              type="password"
+              autoComplete="current-password"
+              value={operatorKeyDraft}
+              onChange={event => setOperatorKeyDraft(event.target.value)}
+              placeholder="Required only to run or pause agents"
+              className="w-72 rounded border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+            />
+            <button
+              onClick={() => {
+                const value = operatorKeyDraft.trim();
+                setOperatorKey(value);
+                if (value) window.sessionStorage.setItem('agentOperatorKey', value);
+                else window.sessionStorage.removeItem('agentOperatorKey');
+              }}
+              className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+            >
+              Save
+            </button>
+            {operatorKey ? (
+              <span className="text-xs text-emerald-600 dark:text-emerald-400">Key active for this session</span>
+            ) : (
+              <span className="text-xs text-slate-500 dark:text-slate-400">Monitoring only until a key is set</span>
+            )}
+          </div>
         </div>
       </header>
 
