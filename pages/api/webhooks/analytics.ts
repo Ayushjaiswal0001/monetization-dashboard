@@ -29,17 +29,20 @@ export default async function webhookHandler(req: NextApiRequest, res: NextApiRe
 
   const payload: WebhookPayload = req.body;
 
-  // Verify signature if provided
-  if (payload.signature && process.env.WEBHOOK_SECRET) {
-    const crypto = await import('crypto');
-    const expectedSignature = crypto
-      .createHmac('sha256', WEBHOOK_SECRET)
-      .update(JSON.stringify(req.body))
-      .digest('hex');
+  // Require a valid HMAC signature. Unsigned or mismatched requests are rejected
+  // so anonymous callers cannot inject analytics events or trigger alerts.
+  if (!process.env.WEBHOOK_SECRET) {
+    return res.status(503).json({ error: 'Webhook secret is not configured' });
+  }
 
-    if (payload.signature !== expectedSignature) {
-      return res.status(401).json({ error: 'Invalid signature' });
-    }
+  const crypto = await import('crypto');
+  const expectedSignature = crypto
+    .createHmac('sha256', WEBHOOK_SECRET)
+    .update(JSON.stringify(req.body))
+    .digest('hex');
+
+  if (typeof payload?.signature !== 'string' || payload.signature !== expectedSignature) {
+    return res.status(401).json({ error: 'Invalid signature' });
   }
 
   // Process webhook
