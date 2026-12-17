@@ -238,7 +238,7 @@ export default function OpenShortsAgentPage() {
             </h3>
             <div className="flex flex-wrap gap-2">
               {[{ id: 'all', name: 'All Platforms' }, { id: 'youtube', name: 'YouTube' }, { id: 'instagram', name: 'Instagram' }, { id: 'tiktok', name: 'TikTok' }].map(platform => (
-                <button
+                <button type="button"
                   key={platform.id}
                   onClick={() => setSelectedPlatform(platform.id)}
                   className={`px-3 py-2 text-sm rounded-lg transition-colors ${
@@ -304,14 +304,14 @@ export default function OpenShortsAgentPage() {
                 </div>
 
                 <div className="flex gap-2 pt-2 border-t border-slate-100 dark:border-slate-700">
-                  <button
+                  <button type="button"
                     onClick={() => executeAgent(agent.id, { platform: agent.platform })}
                     className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white rounded-lg bg-cyan-500 hover:bg-cyan-600"
                   >
                     <Play className="w-3 h-3" />
                     Convert
                   </button>
-                  <button
+                  <button type="button"
                     onClick={() => window.open(`/agents/${agent.id}`, '_blank')}
                     className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white rounded-lg bg-indigo-500 hover:bg-indigo-600"
                   >

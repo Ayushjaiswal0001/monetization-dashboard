@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { DashboardNav } from '../components/dashboard-ui';
 import { AlertCircle, ChevronLeft, ExternalLink, RefreshCw, TrendingUp, Youtube } from 'lucide-react';
 
 interface Discovery {
@@ -68,7 +69,7 @@ export default function TrendsPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
-      <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700">
+      <header className="dashboard-header">
         <div className="max-w-7xl mx-auto px-4 py-4">
           <div className="flex items-center gap-3">
             <Link href="/" className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700" aria-label="Back to dashboard">
@@ -84,6 +85,7 @@ export default function TrendsPage() {
           </p>
         </div>
       </header>
+      <DashboardNav active="/trends" />
 
       <main className="max-w-7xl mx-auto px-4 py-6">
         <section className="mb-5 flex flex-wrap items-end justify-between gap-3">

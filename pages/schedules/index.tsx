@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import React from 'react';
 import Link from 'next/link';
+import { DashboardNav } from '../../components/dashboard-ui';
 import {
   Clock,
   ChevronLeft,
@@ -177,7 +178,7 @@ export default function SchedulesPage() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
       {/* Header */}
-      <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700">
+      <header className="dashboard-header">
         <div className="max-w-7xl mx-auto px-4 py-4">
           <div className="flex items-center gap-3 mb-3">
             <Link href="/" className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700">
@@ -203,6 +204,7 @@ export default function SchedulesPage() {
           </div>
         </div>
       </header>
+      <DashboardNav active="/schedules" />
 
       {/* Main Content */}
       <div className="max-w-7xl mx-auto px-4 py-6">
@@ -243,7 +245,7 @@ export default function SchedulesPage() {
             {saveError && <p role="alert" className="mt-3 text-sm text-red-600">{saveError}</p>}
             {saveMessage && <p role="status" className="mt-3 text-sm text-green-600">{saveMessage}</p>}
             <div className="mt-4 flex justify-end">
-              <button disabled={isSaving} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">{isSaving ? 'Saving…' : 'Save schedule'}</button>
+              <button type="submit" disabled={isSaving} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">{isSaving ? 'Saving…' : 'Save schedule'}</button>
             </div>
           </form>
         )}
@@ -372,7 +374,7 @@ export default function SchedulesPage() {
 
         {/* Day View Toggle */}
         <div className="mt-6">
-          <button className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm">
+          <button type="button" className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm">
             Switch to Day View
           </button>
         </div>

@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
+import { DashboardNav } from '../../components/dashboard-ui';
 import {
   Users,
   ChevronLeft,
@@ -53,7 +55,7 @@ function initSocket() {
   if (executionSocket || socketInitialized) return;
 
   try {
-    executionSocket = io('/', {
+    executionSocket = io(process.env.NEXT_PUBLIC_WS_URL || '/', {
       transports: ['websocket', 'polling'],
       autoConnect: true,
       reconnection: true,
@@ -77,27 +79,6 @@ function initSocket() {
   } catch (error) {
     console.error('Failed to initialize socket:', error);
   }
-}
-
-function useExecutionSocket(agentId: string, executionId?: string) {
-  useEffect(() => {
-    if (!agentId) return;
-
-    // Initialize socket on first use
-    initSocket();
-
-    if (!executionId) return;
-
-    // Subscribe to execution updates
-    executionSocket?.emit('subscribe', { agentId, executionId });
-
-    return () => {
-      // Don't disconnect socket - keep it for potential future uses
-      executionSocket?.off('*', () => {});
-    };
-  }, [agentId, executionId]);
-
-  return executionSocket;
 }
 
 interface Agent {
@@ -427,8 +408,11 @@ interface Workflow {
 }
 
 export default function AgentDetailPage() {
-  const [router, setRouter] = useState<{ query: { id: string } }>({ query: { id: '' } });
+  const router = useRouter();
+  const routeId = router.query.id;
+  const agentId = Array.isArray(routeId) ? routeId[0] : routeId || '';
   const [agent, setAgent] = useState<Agent | null>(null);
+  const [agentError, setAgentError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'overview' | 'skills' | 'history' | 'metrics' | 'settings' | 'swarm'>('overview');
   const [executionStatus, setExecutionStatus] = useState<ExecutionStatus>({ status: 'idle', logs: [] });
@@ -478,29 +462,20 @@ export default function AgentDetailPage() {
   const [swarmLoading, setSwarmLoading] = useState(false);
   const [swarmError, setSwarmError] = useState<string | null>(null);
 
-  // Get ID from URL
+  // Pages Router query values may be empty on the first client render. Wait for
+  // isReady so direct loads and in-app navigation both resolve the same ID.
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const pathParts = window.location.pathname.split('/');
-      const id = pathParts[2]; // /agents/[id]
-      setRouter({ query: { id } });
-      fetchAgent(id);
-      fetchAvailableSkills(id);
-      // Initialize WebSocket socket for this agent
-      if (id) {
-        executionSocket = useExecutionSocket(id);
-      }
+    if (!router.isReady) return;
+    if (!agentId) {
+      setAgent(null);
+      setAgentError('No agent was specified in the URL.');
+      setLoading(false);
+      return;
     }
-  }, []);
-
-  const agentId = router.query.id;
-
-  useEffect(() => {
-    if (agentId) {
-      fetchAgent(agentId);
-      fetchAvailableSkills(agentId);
-    }
-  }, [agentId]);
+    void fetchAgent(agentId);
+    void fetchAvailableSkills(agentId);
+    if (process.env.NEXT_PUBLIC_WS_URL) initSocket();
+  }, [router.isReady, agentId]);
 
   // Initialize configure form when agent loads
   useEffect(() => {
@@ -511,35 +486,43 @@ export default function AgentDetailPage() {
 
   async function fetchAgent(id: string) {
     setLoading(true);
+    setAgentError(null);
     try {
-      const response = await fetch(`/api/agent-reach/agents/${id}`);
-      const data = await response.json();
-      setAgent(data.data);
-    } catch (error) {
-      console.error('Failed to fetch agent:', error);
+      const response = await fetch(`/api/agent-reach/agent/${encodeURIComponent(id)}`);
+      const data = await response.json().catch(() => ({}));
+      const record = data?.data;
+      if (!response.ok || !record || typeof record !== 'object' || Array.isArray(record) || record.id !== id || typeof record.name !== 'string' || typeof record.type !== 'string' || typeof record.status !== 'string' || typeof record.channel !== 'string' || typeof record.platform !== 'string' || typeof record.tasks !== 'number' || typeof record.successRate !== 'number') {
+        setAgent(null);
+        setAgentError(data?.error || `Agent could not be loaded (HTTP ${response.status}).`);
+        return;
+      }
+      setAgent(record as Agent);
+    } catch {
+      setAgent(null);
+      setAgentError('Agent details are temporarily unavailable. Try refreshing the page.');
     } finally {
       setLoading(false);
     }
   }
 
-  async function fetchAvailableSkills(agentId: string) {
+  async function fetchAvailableSkills(id: string) {
     try {
-      // Get agent first to know platform
-      const agentRes = await fetch(`/api/agent-reach/agents/${agentId}`);
-      const agentData = await agentRes.json();
-      const agent = agentData.data;
-
-      // Fetch skills for agent's platform
-      const platform = agent?.platform === 'instagram' ? 'instagram' : 'youtube';
+      const agentRes = await fetch(`/api/agent-reach/agent/${encodeURIComponent(id)}`);
+      const agentData = await agentRes.json().catch(() => ({}));
+      if (!agentRes.ok || !agentData?.data) {
+        setAvailableSkills([]);
+        return;
+      }
+      const platform = agentData.data?.platform === 'instagram' ? 'instagram' : 'youtube';
       const skillsRes = await fetch(`/api/ruflo/skills?platform=${platform}`);
-      const skillsData = await skillsRes.json();
-      setAvailableSkills(skillsData.data || []);
-    } catch (error) {
-      console.error('Failed to fetch skills:', error);
+      const skillsData = await skillsRes.json().catch(() => ({}));
+      setAvailableSkills(Array.isArray(skillsData?.data) ? skillsData.data : []);
+    } catch {
+      setAvailableSkills([]);
     }
   }
 
-  const getStatusColor = (status: string) => STATUS_COLORS[status as keyof typeof STATUS_COLORS] || 'bg-blue-500';
+  const getStatusColor = (status: string) => STATUS_COLORS[status as keyof typeof STATUS_COLORS] || 'bg-amber-500';
 
   const getAgentIcon = (channel: string, platform: string) => {
     if (platform === 'youtube' || channel === 'NatkhatToons-n5' || channel === 'academicbiohacker' || channel === 'nexusnode012')
@@ -548,14 +531,6 @@ export default function AgentDetailPage() {
       return <Instagram className="w-6 h-6 text-pink-500" />;
     return <Video className="w-6 h-6 text-blue-500" />;
   };
-
-  // Fetch execution logs from agent-reach API or WebSocket
-  useEffect(() => {
-    // Initialize socket for this agent if needed
-    if (!executionSocket) {
-      executionSocket = useExecutionSocket(agentId);
-    }
-  }, [agentId]);
 
   async function fetchLogs() {
     try {
@@ -574,8 +549,8 @@ export default function AgentDetailPage() {
   useEffect(() => {
     if (!agentId) return;
 
-    // Initialize socket on component mount
-    initSocket();
+    // Only connect when a persistent WebSocket runtime is configured.
+    if (process.env.NEXT_PUBLIC_WS_URL) initSocket();
 
     // Listen for various WebSocket events for execution updates
     const handleLog = (log: { id: string; timestamp: string; level: string; message: string; agentId: string }) => {
@@ -715,8 +690,8 @@ export default function AgentDetailPage() {
           progress: 0
         });
 
-        // Set up WebSocket for real-time updates
-        useExecutionSocket(agentId, executionId);
+        // Subscribe only when a persistent WebSocket runtime is configured.
+        executionSocket?.emit('subscribe', { agentId, executionId });
 
         // Poll for completion as fallback (WebSocket will take over)
         setTimeout(() => {
@@ -770,8 +745,8 @@ export default function AgentDetailPage() {
           progress: 0
         });
 
-        // Set up WebSocket for real-time updates
-        useExecutionSocket(agentId, executionId);
+        // Subscribe only when a persistent WebSocket runtime is configured.
+        executionSocket?.emit('subscribe', { agentId, executionId });
 
         // Poll for completion as fallback (WebSocket will take over)
         setTimeout(() => {
@@ -1125,7 +1100,7 @@ export default function AgentDetailPage() {
     }
   }
 
-  if (loading) {
+  if (!router.isReady || loading) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex items-center justify-center">
         <div className="text-center">
@@ -1140,7 +1115,8 @@ export default function AgentDetailPage() {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex items-center justify-center">
         <div className="text-center p-6">
-          <p className="text-slate-500 dark:text-slate-400 mb-4">Agent not found</p>
+          <p className="text-slate-500 dark:text-slate-400 mb-2">{agentError || 'Agent not found'}</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">Check the agent link or return to the agent dashboard.</p>
           <Link href="/agents" className="inline-flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600">
             <ChevronLeft className="w-4 h-4" />
             Back to Agents
@@ -1174,9 +1150,9 @@ export default function AgentDetailPage() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
       {/* Header */}
-      <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
+      <header className="dashboard-header">
         <div className="max-w-7xl mx-auto px-4 py-4">
-          <div className="flex items-center gap-3 mb-3">
+          <div className="page-header-row mb-3">
             <Link href="/agents" className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700">
               <ChevronLeft className="w-5 h-5" />
             </Link>
@@ -1188,8 +1164,8 @@ export default function AgentDetailPage() {
               {agent.type.toUpperCase()}
             </span>
           </div>
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <p className="text-slate-600 dark:text-slate-400 text-sm flex-1 min-w-[200px]">
+          <div className="flex min-w-0 items-center justify-between flex-wrap gap-2">
+            <p className="text-slate-600 dark:text-slate-400 text-sm flex-1 min-w-0">
               {agent.description}
             </p>
             <div className="flex items-center gap-2">
@@ -1197,7 +1173,7 @@ export default function AgentDetailPage() {
                 <span className={`w-2 h-2 rounded-full ${agent.status === 'online' || agent.status === 'running' ? 'animate-pulse' : ''}`} />
                 {agent.status.toUpperCase()}
               </span>
-              <button
+              <button type="button"
                 onClick={refreshAgent}
                 disabled={loading}
                 className="px-3 py-1 text-xs bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded hover:bg-slate-200 dark:hover:bg-slate-600 disabled:opacity-50"
@@ -1208,6 +1184,7 @@ export default function AgentDetailPage() {
           </div>
         </div>
       </header>
+      <DashboardNav active="/agents" />
 
       {/* Execution Status Banner */}
       {executionStatus.status !== 'idle' && (
@@ -1235,7 +1212,7 @@ export default function AgentDetailPage() {
             </div>
             <div className="flex items-center gap-2">
               {executionStatus.status === 'running' || executionStatus.status === 'queued' ? (
-                <button
+                <button type="button"
                   onClick={() => cancelExecution(executionStatus.executionId!)}
                   className="px-3 py-1 text-xs bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded hover:bg-red-200 dark:hover:bg-red-900/50"
                 >
@@ -1243,13 +1220,13 @@ export default function AgentDetailPage() {
                 </button>
               ) : executionStatus.status === 'completed' ? (
                 <>
-                  <button
+                  <button type="button"
                     onClick={() => navigator.clipboard.writeText(JSON.stringify(executionStatus.output, null, 2))}
                     className="px-3 py-1 text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded hover:bg-blue-200 dark:hover:bg-blue-900/50"
                   >
                     <Copy className="w-3 h-3 inline mr-1" /> Copy Output
                   </button>
-                  <button
+                  <button type="button"
                     onClick={() => setShowLogs(true)}
                     className="px-3 py-1 text-xs bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded hover:bg-slate-200 dark:hover:bg-slate-600"
                   >
@@ -1257,7 +1234,7 @@ export default function AgentDetailPage() {
                   </button>
                 </>
               ) : (
-                <button
+                <button type="button"
                   onClick={() => setExecutionStatus({ status: 'idle', logs: [] })}
                   className="px-3 py-1 text-xs bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded hover:bg-slate-200 dark:hover:bg-slate-600"
                 >
@@ -1272,7 +1249,7 @@ export default function AgentDetailPage() {
       {/* Tabs */}
       <div className="max-w-7xl mx-auto px-4 py-6">
         <div className="border-b border-slate-200 dark:border-slate-700 mb-6">
-          <nav className="flex space-x-1 overflow-x-auto pb-1">
+          <nav aria-label="Agent details tabs" role="tablist" className="flex space-x-1 overflow-x-auto pb-1 nav-x-scroll">
             {[
               { id: 'overview', name: 'Overview', icon: Activity },
               { id: 'skills', name: 'Ruflo Skills', icon: Sparkles },
@@ -1283,8 +1260,10 @@ export default function AgentDetailPage() {
             ].map(tab => {
               const Icon = tab.icon;
               return (
-                <button
+                <button type="button"
                   key={tab.id}
+                  role="tab"
+                  aria-selected={activeTab === tab.id}
                   onClick={() => setActiveTab(tab.id as any)}
                   className={`flex items-center gap-2 px-4 py-2 text-sm border-b-2 transition-colors whitespace-nowrap ${
                     activeTab === tab.id
@@ -1478,7 +1457,7 @@ export default function AgentDetailPage() {
                           </td>
                           <td className="px-4 py-2">
                             {item.status === 'completed' && item.output && (
-                              <button
+                              <button type="button"
                                 onClick={() => { setExecutionStatus({ ...executionStatus, status: 'completed', output: item.output, skillId: item.skillId }); setShowLogs(false); }}
                                 className="text-xs text-blue-500 hover:underline"
                               >
@@ -1649,7 +1628,7 @@ export default function AgentDetailPage() {
                   Primary: {relevantSkillIds.join(', ') || 'None mapped'}
                 </div>
               </div>
-              <button
+              <button type="button"
                 onClick={handleSaveConfigure}
                 className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
               >
@@ -1792,7 +1771,7 @@ export default function AgentDetailPage() {
                   <Terminal className="w-5 h-5" />
                   Execution Logs
                 </h3>
-                <button onClick={() => setShowLogs(false)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded">
+                <button type="button" onClick={() => setShowLogs(false)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded">
                   ✕
                 </button>
               </div>
@@ -1820,7 +1799,7 @@ export default function AgentDetailPage() {
                 )}
               </div>
               <div className="p-4 border-t border-slate-200 dark:border-slate-700 flex justify-end gap-2">
-                <button onClick={() => setShowLogs(false)} className="px-4 py-2 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded hover:bg-slate-200 dark:hover:bg-slate-600">
+                <button type="button" onClick={() => setShowLogs(false)} className="px-4 py-2 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded hover:bg-slate-200 dark:hover:bg-slate-600">
                   Close
                 </button>
               </div>
@@ -1873,13 +1852,13 @@ export default function AgentDetailPage() {
                   </select>
                 </div>
                 <div className="flex gap-3 justify-end">
-                  <button
+                  <button type="button"
                     onClick={() => setShowConfigureModal(false)}
                     className="px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700"
                   >
                     Cancel
                   </button>
-                  <button
+                  <button type="button"
                     onClick={handleSaveConfigure}
                     className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
                   >
@@ -1937,7 +1916,7 @@ function ActionButton({ icon: Icon, label, onClick, loading, color = 'blue', out
   const colors = baseColors[color as keyof typeof baseColors] || baseColors.blue;
 
   return (
-    <button
+    <button type="button"
       onClick={onClick}
       disabled={loading}
       className={`flex items-center justify-center gap-2 px-4 py-3 rounded-lg border transition-colors ${
@@ -2056,7 +2035,7 @@ function SkillSection({
 
 function SkillCard({ skill, onClick }: { skill: RufloSkill; onClick: () => void }) {
   return (
-    <button
+    <button type="button"
       onClick={onClick}
       className="p-4 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 hover:shadow-md transition-all text-left group"
     >
@@ -2104,7 +2083,7 @@ function SkillExecutionPanel({
           <Sparkles className="w-5 h-5 text-purple-500" />
           {skill.name}
         </h4>
-        <button onClick={onClose} className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded">
+        <button type="button" onClick={onClose} className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded">
           ✕
         </button>
       </div>
@@ -2159,13 +2138,13 @@ function SkillExecutionPanel({
       </div>
 
       <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
-        <button
+        <button type="button"
           onClick={onClose}
           className="px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700"
         >
           Cancel
         </button>
-        <button
+        <button type="button"
           onClick={onExecute}
           disabled={executing}
           className="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 disabled:opacity-50 flex items-center gap-2"
@@ -2199,10 +2178,10 @@ function ExecutionPanel({ status, onCancel, onCopy, onViewLogs }: {
           )}
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={onViewLogs} className="px-3 py-1 text-xs bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded hover:bg-emerald-200">
+          <button type="button" onClick={onViewLogs} className="px-3 py-1 text-xs bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded hover:bg-emerald-200">
             <Terminal className="w-3 h-3 inline mr-1" /> Logs
           </button>
-          <button onClick={onCancel} className="px-3 py-1 text-xs bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded hover:bg-red-200">
+          <button type="button" onClick={onCancel} className="px-3 py-1 text-xs bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded hover:bg-red-200">
             <XCircle className="w-3 h-3 inline mr-1" /> Cancel
           </button>
         </div>
@@ -2219,7 +2198,7 @@ function SwarmActionCard({ title, description, icon: Icon, onClick, disabled }: 
   disabled?: boolean;
 }) {
   return (
-    <button
+    <button type="button"
       onClick={onClick}
       disabled={disabled}
       className="p-4 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 hover:shadow-md transition-all text-left group disabled:opacity-50 disabled:cursor-not-allowed"
@@ -2247,7 +2226,7 @@ function CreateSwarmPanel({ form, onFormChange, onSubmit, onCancel, loading, err
     <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-6 mt-4">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Create New Swarm</h3>
-        <button onClick={onCancel} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded">✕</button>
+        <button type="button" onClick={onCancel} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded">✕</button>
       </div>
       {error && <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded text-red-600 dark:text-red-400 text-sm">{error}</div>}
 
@@ -2291,10 +2270,10 @@ function CreateSwarmPanel({ form, onFormChange, onSubmit, onCancel, loading, err
       </div>
 
       <div className="flex justify-end gap-3">
-        <button onClick={onCancel} className="px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
+        <button type="button" onClick={onCancel} className="px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
           Cancel
         </button>
-        <button
+        <button type="button"
           onClick={() => onSubmit(form.topology, form.maxAgents, form.strategy)}
           disabled={loading}
           className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:opacity-50 flex items-center gap-2"
@@ -2317,7 +2296,7 @@ function JoinSwarmPanel({ swarms, onSelect, onCancel, loading }: {
     <div className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-lg p-6 mt-4">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Join Existing Swarm</h3>
-        <button onClick={onCancel} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded">✕</button>
+        <button type="button" onClick={onCancel} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded">✕</button>
       </div>
 
       {swarms.length === 0 && !loading ? (
@@ -2325,7 +2304,7 @@ function JoinSwarmPanel({ swarms, onSelect, onCancel, loading }: {
       ) : (
         <div className="space-y-3">
           {swarms.map(swarm => (
-            <button
+            <button type="button"
               key={swarm.id}
               onClick={() => onSelect(swarm.id)}
               disabled={loading}
@@ -2344,7 +2323,7 @@ function JoinSwarmPanel({ swarms, onSelect, onCancel, loading }: {
       )}
 
       <div className="mt-4 flex justify-end">
-        <button onClick={onCancel} className="px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
+        <button type="button" onClick={onCancel} className="px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
           Cancel
         </button>
       </div>
@@ -2445,7 +2424,7 @@ function ScaleSwarmPanel({ currentAgents, maxAgents, targetAgents, onTargetChang
     <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-6 mt-4">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Scale Swarm</h3>
-        <button onClick={onCancel} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded">✕</button>
+        <button type="button" onClick={onCancel} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded">✕</button>
       </div>
 
       <div className="mb-4">
@@ -2462,10 +2441,10 @@ function ScaleSwarmPanel({ currentAgents, maxAgents, targetAgents, onTargetChang
       </div>
 
       <div className="flex justify-end gap-3">
-        <button onClick={onCancel} className="px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
+        <button type="button" onClick={onCancel} className="px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
           Cancel
         </button>
-        <button
+        <button type="button"
           onClick={() => onSubmit(targetAgents)}
           disabled={loading}
           className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-50 flex items-center gap-2"
@@ -2497,7 +2476,7 @@ function SpawnAgentPanel({ form, onFormChange, onSubmit, onCancel, loading }: {
     <div className="bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-lg p-6 mt-4">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Spawn New Agent</h3>
-        <button onClick={onCancel} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded">✕</button>
+        <button type="button" onClick={onCancel} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded">✕</button>
       </div>
 
       <div className="space-y-4">
@@ -2549,7 +2528,7 @@ function SpawnAgentPanel({ form, onFormChange, onSubmit, onCancel, loading }: {
             {form.capabilities.map((cap, i) => (
               <span key={i} className="px-2 py-1 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded text-sm flex items-center gap-1">
                 {cap}
-                <button onClick={() => onFormChange({ ...form, capabilities: form.capabilities.filter((_, idx) => idx !== i) })} className="text-slate-400 hover:text-red-500">✕</button>
+                <button type="button" onClick={() => onFormChange({ ...form, capabilities: form.capabilities.filter((_, idx) => idx !== i) })} className="text-slate-400 hover:text-red-500">✕</button>
               </span>
             ))}
           </div>
@@ -2557,10 +2536,10 @@ function SpawnAgentPanel({ form, onFormChange, onSubmit, onCancel, loading }: {
       </div>
 
       <div className="flex justify-end gap-3 mt-6">
-        <button onClick={onCancel} className="px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
+        <button type="button" onClick={onCancel} className="px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
           Cancel
         </button>
-        <button
+        <button type="button"
           onClick={() => onSubmit(form.agentType, form.agentName, form.capabilities)}
           disabled={loading}
           className="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 disabled:opacity-50 flex items-center gap-2"
@@ -2584,7 +2563,7 @@ function CreateWorkflowPanel({ form, onFormChange, onSubmit, onCancel, loading }
     <div className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 rounded-lg p-6 mt-4">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Create Workflow</h3>
-        <button onClick={onCancel} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded">✕</button>
+        <button type="button" onClick={onCancel} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded">✕</button>
       </div>
 
       <div className="space-y-4">
@@ -2658,10 +2637,10 @@ function CreateWorkflowPanel({ form, onFormChange, onSubmit, onCancel, loading }
       </div>
 
       <div className="flex justify-end gap-3 mt-6">
-        <button onClick={onCancel} className="px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
+        <button type="button" onClick={onCancel} className="px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
           Cancel
         </button>
-        <button
+        <button type="button"
           onClick={() => onSubmit(form.name, form.description, form.steps, form.triggers, {})}
           disabled={loading || !form.name}
           className="px-4 py-2 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 disabled:opacity-50 flex items-center gap-2"
@@ -2695,7 +2674,7 @@ function ExecuteWorkflowPanel({ form, onFormChange, workflows, onSubmit, onCance
     <div className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-lg p-6 mt-4">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Execute Workflow</h3>
-        <button onClick={onCancel} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded">✕</button>
+        <button type="button" onClick={onCancel} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded">✕</button>
       </div>
 
       <div className="space-y-4">
@@ -2724,10 +2703,10 @@ function ExecuteWorkflowPanel({ form, onFormChange, workflows, onSubmit, onCance
       </div>
 
       <div className="flex justify-end gap-3 mt-6">
-        <button onClick={onCancel} className="px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
+        <button type="button" onClick={onCancel} className="px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
           Cancel
         </button>
-        <button
+        <button type="button"
           onClick={handleExecute}
           disabled={loading || !form.selectedWorkflow}
           className="px-4 py-2 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 disabled:opacity-50 flex items-center gap-2"
@@ -2742,7 +2721,7 @@ function ExecuteWorkflowPanel({ form, onFormChange, workflows, onSubmit, onCance
 
 function SwarmListItem({ swarm, onClick }: { swarm: any; onClick: () => void }) {
   return (
-    <button
+    <button type="button"
       onClick={onClick}
       className="w-full p-4 bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 hover:shadow-md transition-all text-left"
     >
@@ -2791,7 +2770,7 @@ function TemplatesPanel({ onCreateTemplate }: { onCreateTemplate: (name: string)
             <h4 className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2 capitalize">{category}</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {tmpls.map(t => (
-                <button
+                <button type="button"
                   key={t.name}
                   onClick={() => onCreateTemplate(t.name)}
                   className="p-3 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 transition-all text-left"
@@ -2853,7 +2832,7 @@ function ActionButtonOutline({ icon: Icon, label, onClick, loading, color = 'blu
   const colors = baseColors[color as keyof typeof baseColors] || baseColors.blue;
 
   return (
-    <button
+    <button type="button"
       onClick={onClick}
       disabled={loading}
       className={`flex items-center justify-center gap-2 px-3 py-2 rounded-lg border transition-colors text-sm ${

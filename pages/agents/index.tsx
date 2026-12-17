@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
+import { DashboardNav, OperatorKeyPanel } from '../../components/dashboard-ui';
 import {
   Users,
   ChevronLeft,
@@ -121,12 +122,12 @@ const STATUS_LABELS = {
 };
 
 const STATUS_COLORS = {
-  online: 'bg-green-500',
+  online: 'bg-emerald-500',
   running: 'bg-emerald-500',
   working: 'bg-amber-500',
-  idle: 'bg-blue-500',
+  idle: 'bg-stone-500',
   stopped: 'bg-gray-500',
-  paused: 'bg-slate-500',
+  paused: 'bg-amber-600',
   offline: 'bg-slate-400'
 };
 
@@ -161,6 +162,9 @@ export default function AgentsPage() {
   // falls back to polling agent state. The operator key is only sent when set.
   const [operatorKey, setOperatorKey] = useState('');
   const [operatorKeyDraft, setOperatorKeyDraft] = useState('');
+  const [operatorKeyAttention, setOperatorKeyAttention] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const operatorKeyInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const storedKey = window.sessionStorage.getItem('agentOperatorKey') || '';
@@ -262,7 +266,7 @@ export default function AgentsPage() {
     return <PlatformIcon className={`w-5 h-5 ${PLATFORM_COLORS[platform as keyof typeof PLATFORM_COLORS] || ''}`} />;
   };
 
-  const getStatusColor = (status: string) => STATUS_COLORS[status as keyof typeof STATUS_COLORS] || 'bg-blue-500';
+  const getStatusColor = (status: string) => STATUS_COLORS[status as keyof typeof STATUS_COLORS] || 'bg-amber-500';
 
   const isRunning = (agentId: string) => {
     return executionStatus[agentId]?.isRunning ?? false;
@@ -276,7 +280,7 @@ export default function AgentsPage() {
   // Execute agent via API with actual execution
   const executeAgent = async (agentId: string, overrideParams?: any) => {
     try {
-      const response = await fetch(`/api/agent-reach/agents?agentId=${agentId}`, {
+      const response = await fetch(`/api/agent-reach/agents?agentId=${encodeURIComponent(agentId)}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -304,7 +308,7 @@ export default function AgentsPage() {
   // Pause/stop agent execution
   const pauseAgent = async (agentId: string) => {
     try {
-      const response = await fetch(`/api/agent-reach/agents?agentId=${agentId}`, {
+      const response = await fetch(`/api/agent-reach/agents?agentId=${encodeURIComponent(agentId)}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -343,28 +347,42 @@ export default function AgentsPage() {
   };
 
   const handleQuickAction = async (agent: Agent, action: string) => {
+    setActionFeedback(null);
     try {
       if (action === 'run') {
         const result = await executeAgent(agent.id);
         if (result?.unauthorized) {
-          alert(`Set a valid operator key above before running agents (${agent.name}).`);
-        } else if (!result) {
-          alert(`Failed to start execution for ${agent.name}`);
+          setOperatorKeyAttention(true);
+          setActionFeedback({ kind: 'error', message: 'Add a valid operator key below before running agents.' });
+          operatorKeyInput.current?.focus();
+          document.getElementById('operator-key-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
         }
-        socket?.emit('agent_status', { ...agent, status: 'running' });
+        if (!result) {
+          setActionFeedback({ kind: 'error', message: `Could not start ${agent.name}. Check the runtime and try again.` });
+          return;
+        }
+        setActionFeedback({ kind: 'success', message: `${agent.name} run was queued.` });
       } else if (action === 'pause') {
-        await pauseAgent(agent.id);
-        socket?.emit('agent_status', { ...agent, status: 'paused' });
+        const paused = await pauseAgent(agent.id);
+        if (!paused) {
+          setOperatorKeyAttention(!operatorKey);
+          setActionFeedback({ kind: 'error', message: operatorKey ? `Could not pause ${agent.name}. Verify the key and runtime.` : 'Add a valid operator key below before pausing agents.' });
+          if (!operatorKey) {
+            operatorKeyInput.current?.focus();
+            document.getElementById('operator-key-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+          return;
+        }
+        setActionFeedback({ kind: 'success', message: `${agent.name} was paused.` });
       } else if (action === 'metrics') {
-        window.open('/analytics', '_blank');
-      } else if (action === 'chat') {
-        window.open(`/agents/${agent.id}`, '_blank');
-      } else if (action === 'settings') {
-        console.log('Settings for agent:', agent.id);
+        window.open('/analytics', '_blank', 'noopener,noreferrer');
+      } else if (action === 'chat' || action === 'settings') {
+        window.open(`/agents/${agent.id}`, '_blank', 'noopener,noreferrer');
       }
     } catch (error) {
       console.error(`Failed to ${action} agent ${agent.name}:`, error);
-      alert(`Failed to ${action} agent ${agent.name}`);
+      setActionFeedback({ kind: 'error', message: `Could not ${action} ${agent.name}. Please try again.` });
     }
   };
 
@@ -390,18 +408,18 @@ export default function AgentsPage() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
       {/* Header with Back Button */}
-      <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700">
+      <header className="dashboard-header">
         <div className="max-w-7xl mx-auto px-4 py-4">
-          <div className="flex items-center gap-3">
+          <div className="page-header-row">
             <Link href="/" className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700">
               <ChevronLeft className="w-5 h-5" />
             </Link>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-              <Users className="w-8 h-8 text-blue-500" />
+              <Users className="w-8 h-8 shrink-0 text-amber-600 dark:text-amber-400" />
               Agent Dashboard
             </h1>
-            <div className="ml-auto flex items-center gap-2">
-              <button
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <button type="button"
                 onClick={() => setViewMode(viewMode === 'grid' ? 'list' : 'grid')}
                 className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700"
                 title={viewMode === 'grid' ? 'Switch to List View' : 'Switch to Grid View'}
@@ -413,38 +431,9 @@ export default function AgentsPage() {
           <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">
             Manage and monitor automation agents by type and channel
           </p>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <label htmlFor="operator-key" className="text-xs font-medium text-slate-600 dark:text-slate-400">
-              Operator key
-            </label>
-            <input
-              id="operator-key"
-              type="password"
-              autoComplete="current-password"
-              value={operatorKeyDraft}
-              onChange={event => setOperatorKeyDraft(event.target.value)}
-              placeholder="Required only to run or pause agents"
-              className="w-72 rounded border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
-            />
-            <button
-              onClick={() => {
-                const value = operatorKeyDraft.trim();
-                setOperatorKey(value);
-                if (value) window.sessionStorage.setItem('agentOperatorKey', value);
-                else window.sessionStorage.removeItem('agentOperatorKey');
-              }}
-              className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
-            >
-              Save
-            </button>
-            {operatorKey ? (
-              <span className="text-xs text-emerald-600 dark:text-emerald-400">Key active for this session</span>
-            ) : (
-              <span className="text-xs text-slate-500 dark:text-slate-400">Monitoring only until a key is set</span>
-            )}
-          </div>
         </div>
       </header>
+      <DashboardNav active="/agents" />
 
       {/* Bulk Actions Bar */}
       {showBulkActions && selectedAgentIds.length > 0 && (
@@ -452,21 +441,21 @@ export default function AgentsPage() {
           <span className="text-amber-800 dark:text-amber-200 text-sm font-medium">
             {selectedAgentIds.length} agent(s) selected
           </span>
-          <button
+          <button type="button"
             onClick={executeBulk}
             className="flex items-center gap-2 px-3 py-1 text-sm rounded-lg bg-green-500 hover:bg-green-600 text-white"
           >
             <Play className="w-4 h-4" />
             Run Selected
           </button>
-          <button
+          <button type="button"
             onClick={pauseBulk}
             className="flex items-center gap-2 px-3 py-1 text-sm rounded-lg bg-amber-500 hover:bg-amber-600 text-white"
           >
             <Pause className="w-4 h-4" />
             Pause Selected
           </button>
-          <button
+          <button type="button"
             onClick={() => { setSelectedAgentIds([]); setShowBulkActions(false); }}
             className="ml-auto p-1 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700"
           >
@@ -476,7 +465,23 @@ export default function AgentsPage() {
       )}
 
       {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-4 py-6">
+      <div className="max-w-7xl mx-auto px-4 py-6 dashboard-content">
+        <OperatorKeyPanel
+          value={operatorKeyDraft}
+          saved={Boolean(operatorKey)}
+          highlighted={operatorKeyAttention}
+          inputRef={operatorKeyInput}
+          onChange={value => { setOperatorKeyDraft(value); setOperatorKeyAttention(false); }}
+          onSave={() => {
+            const value = operatorKeyDraft.trim();
+            setOperatorKey(value);
+            if (value) window.sessionStorage.setItem('agentOperatorKey', value);
+            else window.sessionStorage.removeItem('agentOperatorKey');
+            setOperatorKeyAttention(false);
+            setActionFeedback({ kind: 'success', message: value ? 'Operator key saved for this browser session.' : 'Operator key cleared.' });
+          }}
+        />
+        {actionFeedback && <div role={actionFeedback.kind === 'error' ? 'alert' : 'status'} className={`mt-3 rounded-lg border px-4 py-3 text-sm ${actionFeedback.kind === 'error' ? 'border-red-300 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200' : 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200'}`}>{actionFeedback.message}</div>}
         {/* Search and Filters */}
         <div className="mb-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-4">
@@ -490,7 +495,7 @@ export default function AgentsPage() {
                 className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
-            <button
+            <button type="button"
               onClick={() => setShowBulkActions(!showBulkActions)}
               className="px-4 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-sm"
             >
@@ -504,8 +509,9 @@ export default function AgentsPage() {
               <Users className="w-4 h-4" />
               Channel
             </h3>
-            <div className="flex flex-wrap gap-2">
-              <button
+            <div className="filter-scroll"><div className="filter-scroll-inner">
+              <button type="button"
+                aria-pressed={selectedChannel === 'all'}
                 onClick={() => setSelectedChannel('all')}
                 className={`px-3 py-2 text-sm rounded-lg transition-colors ${
                   selectedChannel === 'all'
@@ -516,8 +522,9 @@ export default function AgentsPage() {
                 All Channels
               </button>
               {CHANNELS.map(channel => (
-                <button
+                <button type="button"
                   key={channel.id}
+                  aria-pressed={selectedChannel === channel.id}
                   onClick={() => setSelectedChannel(channel.id)}
                   className={`px-3 py-2 text-sm rounded-lg transition-colors flex items-center gap-2 ${
                     selectedChannel === channel.id
@@ -534,7 +541,7 @@ export default function AgentsPage() {
                   {channel.name}
                 </button>
               ))}
-            </div>
+            </div></div>
           </div>
 
           {/* Agent Type Filters */}
@@ -543,12 +550,13 @@ export default function AgentsPage() {
               <Filter className="w-4 h-4" />
               Agent Type
             </h3>
-            <div className="flex flex-wrap gap-2">
+            <div className="filter-scroll"><div className="filter-scroll-inner">
               {AGENT_TYPES.map(type => {
                 const Icon = type.icon;
                 return (
-                  <button
+                  <button type="button"
                     key={type.id}
+                    aria-pressed={selectedType === type.id}
                     onClick={() => setSelectedType(type.id)}
                     className={`flex items-center gap-2 px-3 py-2 text-sm rounded-lg transition-colors ${
                       selectedType === type.id
@@ -561,7 +569,7 @@ export default function AgentsPage() {
                   </button>
                 );
               })}
-            </div>
+            </div></div>
           </div>
 
           {/* Platform Filters */}
@@ -570,12 +578,13 @@ export default function AgentsPage() {
               <Filter className="w-4 h-4" />
               Platform
             </h3>
-            <div className="flex flex-wrap gap-2">
+            <div className="filter-scroll"><div className="filter-scroll-inner">
               {PLATFORM_FILTERS.map(platform => {
                 const Icon = platform.icon;
                 return (
-                  <button
+                  <button type="button"
                     key={platform.id}
+                    aria-pressed={selectedPlatform === platform.id}
                     onClick={() => setSelectedPlatform(platform.id)}
                     className={`flex items-center gap-2 px-3 py-2 text-sm rounded-lg transition-colors ${
                       selectedPlatform === platform.id
@@ -588,7 +597,7 @@ export default function AgentsPage() {
                   </button>
                 );
               })}
-            </div>
+            </div></div>
           </div>
         </div>
 
@@ -776,7 +785,7 @@ function AgentDetailCard({
             className="w-4 h-4 rounded border-slate-300 text-blue-500 focus:ring-blue-500"
           />
           {getIcon(agent.channel, agent.platform)}
-          <h3 className="font-medium text-slate-900 dark:text-slate-100 truncate max-w-[150px]">{agent.name}</h3>
+          <h3 className="agent-detail-title">{agent.name}</h3>
         </div>
         <div className="flex items-center gap-2">
           <span className={`w-2 h-2 rounded-full ${getStatusColor(agent.status)}`} />
@@ -809,7 +818,7 @@ function AgentDetailCard({
       {/* Quick Action Buttons */}
       <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-700">
         {quickActions.map((action, index) => (
-          <button
+          <button type="button"
             key={index}
             onClick={(e) => {
               e.stopPropagation();

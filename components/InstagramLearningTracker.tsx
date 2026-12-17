@@ -273,14 +273,14 @@ export default function InstagramLearningTracker({ skillId, onImprovement }: Pro
 
       {/* Action Buttons */}
       <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-700 flex gap-2">
-        <button
+        <button type="button"
           onClick={fetchData}
           className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white rounded-lg bg-slate-500 hover:bg-slate-600"
         >
           <RefreshCw className="w-3 h-3" />
           Refresh
         </button>
-        <button
+        <button type="button"
           onClick={() => triggerSelfImprovement(currentScore, { engagementRate: 0.88 })}
           className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white rounded-lg bg-pink-500 hover:bg-pink-600"
         >

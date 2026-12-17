@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { DashboardNav } from '../../components/dashboard-ui';
 import {
   Video,
   ChevronLeft,
@@ -516,7 +517,7 @@ export default function PluginsPage() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
       {/* Header with Back Button */}
-      <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700">
+      <header className="dashboard-header">
         <div className="max-w-7xl mx-auto px-4 py-4">
           <div className="flex items-center gap-3">
             <Link href="/" className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700">
@@ -532,6 +533,7 @@ export default function PluginsPage() {
           </p>
         </div>
       </header>
+      <DashboardNav active="/agents/plugins" />
 
       {/* Main Content */}
       <div className="max-w-7xl mx-auto px-4 py-6">
@@ -561,6 +563,8 @@ export default function PluginsPage() {
                 const Icon = type.icon;
                 return (
                   <button
+                    type="button"
+                    aria-pressed={selectedType === type.id}
                     key={type.id}
                     onClick={() => setSelectedType(type.id)}
                     className={`flex items-center gap-2 px-3 py-2 text-sm rounded-lg transition-colors ${
@@ -586,6 +590,8 @@ export default function PluginsPage() {
             <div className="flex flex-wrap gap-2">
               {PLATFORM_FILTERS.map(platform => (
                 <button
+                  type="button"
+                  aria-pressed={selectedPlatform === platform.id}
                   key={platform.id}
                   onClick={() => setSelectedPlatform(platform.id)}
                   className={`px-3 py-2 text-sm rounded-lg transition-colors ${
@@ -659,6 +665,7 @@ export default function PluginsPage() {
 
                 <div className="flex gap-2 pt-2 border-t border-slate-100 dark:border-slate-700">
                   <button
+                    type="button"
                     onClick={() => executeAgent(agent.id, { platform: agent.platform })}
                     className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white rounded-lg bg-green-500 hover:bg-green-600"
                   >
@@ -666,6 +673,7 @@ export default function PluginsPage() {
                     Run
                   </button>
                   <button
+                    type="button"
                     onClick={() => triggerSelfImprovement(agent.id)}
                     className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white rounded-lg bg-pink-500 hover:bg-pink-600"
                   >

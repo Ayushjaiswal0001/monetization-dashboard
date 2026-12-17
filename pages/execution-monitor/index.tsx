@@ -187,7 +187,7 @@ export default function ExecutionMonitor({ executionId }: ExecutionMonitorProps)
             </div>
             {!execution.status?.includes('completed') && !execution.status?.includes('failed') && (
               <div className="ml-4">
-                <button
+                <button type="button"
                   onClick={handleCancel}
                   className="px-3 py-1 text-sm font-medium text-red-600 hover:text-red-800 rounded-lg hover:bg-red-50 dark:hover:bg-red-900 dark:text-red-400 dark:hover:bg-red-800"
                   disabled={isCancelled}
@@ -304,7 +304,7 @@ export default function ExecutionMonitor({ executionId }: ExecutionMonitorProps)
             <p className="text-slate-500 dark:text-slate-400 mb-4">
               Stop the currently running execution. This will mark it as failed with a cancellation message.
             </p>
-            <button
+            <button type="button"
               onClick={handleCancel}
               className="w-full px-6 py-3 text-lg font-medium text-red-600 bg-red-100 rounded-lg hover:bg-red-200 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 dark:text-red-400 dark:bg-red-900 dark:hover:bg-red-800"
             >

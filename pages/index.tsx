@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { AgenticFlow, DashboardNav, HarmonicWave, QuickStart } from '../components/dashboard-ui';
 import {
   Activity,
   Users,
@@ -11,12 +12,7 @@ import {
   BarChart3,
   Clock,
   CheckCircle,
-  Zap,
-  Target,
-  LayoutDashboard,
-  Filter,
-  RefreshCw,
-  ChevronDown
+  Filter
 } from 'lucide-react';
 import {
   BarChart,
@@ -107,43 +103,52 @@ interface SwarmState {
   metrics: Metrics;
 }
 
-const PLATFORM_COLORS = {
-  youtube: '#ef4444',
-  instagram: '#ec4899',
-  tiktok: '#181717',
-  bilibili: '#00a1ff',
-  cross: '#3b82f6'
-};
-
 const STATUS_COLORS = {
-  online: 'bg-green-500',
+  online: 'bg-emerald-500',
   running: 'bg-emerald-500',
   working: 'bg-amber-500',
-  idle: 'bg-blue-500',
+  idle: 'bg-stone-500',
   stopped: 'bg-gray-500',
-  paused: 'bg-slate-500',
+  paused: 'bg-amber-600',
   offline: 'bg-slate-400'
 };
 
-export default function Home({ initialData }: { initialData: SwarmState }) {
-  const [swarmState, setSwarmState] = useState<SwarmState>(initialData);
-  const [loading, setLoading] = useState(!initialData?.agents?.length);
+const EMPTY_SWARM_STATE: SwarmState = {
+  agents: [],
+  channels: [],
+  metrics: {
+    totalTasks: null,
+    completedTasks: null,
+    successRate: null,
+    avgResponseTime: null,
+    hnswSearchLatency: null,
+    memoryUsage: null,
+    cpuUsage: null
+  }
+};
+
+export default function Home() {
+  const [swarmState, setSwarmState] = useState<SwarmState>(EMPTY_SWARM_STATE);
+  const [loading, setLoading] = useState(true);
   const [selectedPlatform, setSelectedPlatform] = useState<'all' | 'youtube' | 'instagram' | 'cross'>('all');
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [wsConnected, setWsConnected] = useState(false);
   const [wsError, setWsError] = useState(false);
 
   useEffect(() => {
+    let mounted = true;
     // Fetch initial state with enhanced data
     const fetchSwarmState = async () => {
       try {
         const response = await fetch('/api/swarm');
         const data = await response.json();
-        setSwarmState(data);
-        setLoading(false);
+        if (mounted) {
+          setSwarmState(data);
+          setLoading(false);
+        }
       } catch (error) {
         console.error('Failed to fetch swarm state:', error);
-        setLoading(false);
+        if (mounted) setLoading(false);
       }
     };
 
@@ -252,7 +257,8 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
     };
 
     return () => {
-      ws.close();
+      mounted = false;
+      ws?.close();
     };
   }, []);
 
@@ -262,7 +268,7 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
 
     const interval = setInterval(() => {
       fetch('/api/swarm')
-        .then(res => res.json())
+        .then(res => res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`)))
         .then(data => setSwarmState(data))
         .catch(err => console.error('Polling error:', err));
     }, 60000);
@@ -274,10 +280,6 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
     ? swarmState.agents
     : swarmState.agents.filter(a => a.platform === selectedPlatform || a.channel === 'both');
 
-  const getSwarmState = () => {
-    return swarmState;
-  };
-
   const getAgentIcon = (channel: string, platform: string) => {
     if (platform === 'youtube' || channel === 'NatkhatToons-n5' || channel === 'academicbiohacker' || channel === 'nexusnode012') return <Youtube className="w-5 h-5 text-red-500" />;
     if (platform === 'instagram' || channel === 'clipnest7876') return <Instagram className="w-5 h-5 text-pink-500" />;
@@ -285,7 +287,7 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
     return <Brain className="w-5 h-5" />;
   };
 
-  const getStatusColor = (status: string) => STATUS_COLORS[status as keyof typeof STATUS_COLORS] || 'bg-blue-500';
+  const getStatusColor = (status: string) => STATUS_COLORS[status as keyof typeof STATUS_COLORS] || 'bg-amber-500';
 
   const platformLabels = {
     all: 'All Platforms',
@@ -297,10 +299,11 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
       {/* Header */}
-      <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700">
-        <div className="max-w-7xl mx-auto px-4 py-4">
+      <header className="dashboard-header">
+        <div className="max-w-7xl mx-auto px-4 py-4 dashboard-header-inner">
+          <HarmonicWave />
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            <Brain className="w-8 h-8 text-blue-500" />
+            <Brain className="w-8 h-8 text-amber-600 dark:text-amber-400" />
             The Swarm Dashboard
           </h1>
           <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">
@@ -322,60 +325,12 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
       </header>
 
       {/* Page Navigation */}
-        <nav className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 mb-4">
-          <div className="max-w-7xl mx-auto px-4 py-3">
-            <div className="flex items-center gap-4">
-              <Link
-                href="/"
-                className="flex items-center gap-1 text-blue-600 dark:text-blue-400 font-medium text-sm"
-              >
-                <LayoutDashboard className="w-4 h-4" />
-                Dashboard
-              </Link>
-              <div className="flex items-center gap-2">
-                <Link
-                  href="/agents"
-                  className="text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 text-sm"
-                >
-                  Agents
-                </Link>
-                <Link
-                  href="/agents/plugins"
-                  className="text-slate-600 dark:text-slate-400 hover:text-yellow-600 dark:hover:text-yellow-400 text-sm"
-                >
-                  Plugins
-                </Link>
-                <Link
-                  href="/agents/instagram-skills"
-                  className="text-slate-600 dark:text-slate-400 hover:text-pink-600 dark:hover:text-pink-400 text-sm"
-                >
-                  Instagram AI
-                </Link>
-                <Link
-                  href="/schedules"
-                  className="text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 text-sm"
-                >
-                  Schedules
-                </Link>
-                <Link
-                  href="/analytics"
-                  className="text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 text-sm"
-                >
-                  Analytics
-                </Link>
-                <Link
-                  href="/trends"
-                  className="text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 text-sm"
-                >
-                  Trends
-                </Link>
-              </div>
-            </div>
-          </div>
-        </nav>
+        <DashboardNav active="/" />
 
         {/* Metrics Overview */}
-        <div className="max-w-7xl mx-auto px-4 py-6">
+        <div className="max-w-7xl mx-auto px-4 py-6 dashboard-content">
+          <QuickStart />
+          <AgenticFlow />
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <MetricCard
             title="Total Tasks"
@@ -411,12 +366,14 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
         </div>
 
         {/* Platform Filter */}
-        <div className="flex items-center gap-2 mb-4">
-          <Filter className="w-4 h-4 text-slate-500" />
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          <Filter className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           <span className="text-sm text-slate-600 dark:text-slate-400">Filter:</span>
           {Object.entries(platformLabels).map(([key, label]) => (
             <button
               key={key}
+              type="button"
+              aria-pressed={selectedPlatform === key}
               onClick={() => setSelectedPlatform(key as any)}
               className={`px-3 py-1 text-xs rounded-full transition-colors ${
                 selectedPlatform === key
@@ -432,7 +389,7 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
         {/* Agents Grid */}
         <div className="mb-6">
           <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100 mb-4 flex items-center gap-2">
-            <Users className="w-5 h-5 text-blue-500" />
+            <Users className="w-5 h-5 text-amber-600 dark:text-amber-400" />
             Active Agents ({filteredAgents.length})
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -445,7 +402,7 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
         {/* Channels Grid */}
         <div className="mb-6">
           <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100 mb-4 flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-green-500" />
+            <TrendingUp className="w-5 h-5 text-amber-600 dark:text-amber-400" />
             Content Channels
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -459,43 +416,6 @@ export default function Home({ initialData }: { initialData: SwarmState }) {
   );
 }
 
-// Server-side data fetching for enhanced initial render
-export async function getServerSideProps() {
-  // Fetch real data from API or use fallback
-  let initialData: SwarmState;
-  try {
-    const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'https://monetization-dashboard-rho.vercel.app').replace(/\/+$/, '');
-    const res = await fetch(`${apiBase}/api/swarm`);
-    if (res.ok) {
-      initialData = await res.json();
-    } else {
-      throw new Error(`API returned ${res.status}`);
-    }
-  } catch (error) {
-    console.warn('Using fallback data for swarm dashboard:', error);
-    // Fallback data with accurate metrics
-    initialData = {
-      agents: [],
-      channels: [],
-      metrics: {
-        totalTasks: null,
-        completedTasks: null,
-        successRate: null,
-        avgResponseTime: null,
-        hnswSearchLatency: null,
-        memoryUsage: null,
-        cpuUsage: null
-      }
-    };
-  }
-
-  return {
-    props: {
-      initialData
-    }
-  };
-}
-
 function MetricCard({ title, value, icon, color }: { title: string; value: string; icon: React.ReactNode; color: string }) {
   const colors = {
     blue: 'text-blue-600 dark:text-blue-400',
@@ -505,15 +425,14 @@ function MetricCard({ title, value, icon, color }: { title: string; value: strin
   };
 
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-lg p-4 border border-slate-200 dark:border-slate-700 shadow-sm">
-      <div className="flex items-center gap-3">
-        <div className={`p-2 rounded-full ${colors[color as keyof typeof colors]}`}>
-          {icon}
-        </div>
-        <div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{title}</p>
-          <p className="text-xl font-semibold text-slate-900 dark:text-slate-100">{value}</p>
-        </div>
+    <div className="metric-card">
+      <div className={`metric-icon ${colors[color as keyof typeof colors]}`}>
+        {icon}
+      </div>
+      <div className="metric-content">
+        <p className="metric-label">{title}</p>
+        <p className="metric-value">{value === 'NaN%' ? '—' : value}</p>
+        <p className="metric-context">{value === 'Unavailable' ? 'Waiting for runtime data' : 'Latest available snapshot'}</p>
       </div>
     </div>
   );
@@ -553,17 +472,17 @@ function AgentCard({ agent, getIcon, getStatusColor }: {
 }) {
   return (
     <div className="bg-white dark:bg-slate-800 rounded-lg p-4 border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md transition-shadow">
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
+      <div className="flex items-start justify-between gap-3 mb-3 min-w-0">
+        <div className="flex items-start gap-2 min-w-0">
           {getIcon(agent.channel, agent.platform)}
-          <h3 className="font-medium text-slate-900 dark:text-slate-100">{agent.name}</h3>
+          <h3 className="agent-card-title">{agent.name}</h3>
         </div>
-        <span className={`w-2 h-2 rounded-full ${getStatusColor(agent.status)}`} />
+        <span className={`w-2 h-2 mt-2 shrink-0 rounded-full ${getStatusColor(agent.status)}`} aria-label={agent.status} />
       </div>
-      <div className="text-sm text-slate-500 dark:text-slate-400 mb-2">{agent.description || agent.channel}</div>
-      <div className="flex items-center justify-between text-xs">
-        <span>Tasks: {agent.tasks}</span>
-        <span className="text-slate-600">Success: {Math.round(agent.successRate * 100)}%</span>
+      <div className="agent-card-description">{agent.description || agent.channel}</div>
+      <div className="agent-card-meta">
+        <span>Tasks: {Number.isFinite(agent.tasks) ? agent.tasks : '—'}</span>
+        <span>Success: {Number.isFinite(agent.successRate) ? `${Math.round(agent.successRate * 100)}%` : '—'}</span>
       </div>
     </div>
   );

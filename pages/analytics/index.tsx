@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { DashboardNav } from '../../components/dashboard-ui';
 import {
   BarChart3,
   ChevronLeft,
@@ -70,7 +71,7 @@ export default function AnalyticsPage() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
       {/* Header */}
-      <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700">
+      <header className="dashboard-header">
         <div className="max-w-7xl mx-auto px-4 py-4">
           <div className="flex items-center gap-3 mb-3">
             <Link href="/" className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700">
@@ -86,13 +87,14 @@ export default function AnalyticsPage() {
               Public YouTube totals refresh every 5 minutes; view history is collected hourly. Engagement and revenue need Analytics OAuth.
             </p>
             <div className="flex items-center gap-2">
-              <button onClick={fetchAnalytics} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700" aria-label="Refresh analytics">
+              <button type="button" onClick={fetchAnalytics} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700" aria-label="Refresh analytics">
                 <RefreshCw className="w-4 h-4 text-slate-600" />
               </button>
             </div>
           </div>
         </div>
       </header>
+      <DashboardNav active="/analytics" />
 
       {/* Tabs */}
       <div className="max-w-7xl mx-auto px-4">
@@ -107,6 +109,8 @@ export default function AnalyticsPage() {
               const Icon = tab.icon;
               return (
                 <button
+                  type="button"
+                  aria-pressed={activeTab === tab.id}
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id as any)}
                   className={`flex items-center gap-2 px-4 py-2 text-sm border-b-2 transition-colors ${
