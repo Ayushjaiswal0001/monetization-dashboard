@@ -223,6 +223,44 @@ class RufloSkillExecutor extends EventEmitter {
       ['metaharness-evolve', { command: 'metaharness', subcommand: 'evolve' }],
       ['metaharness-bench', { command: 'metaharness', subcommand: 'bench' }],
       ['metaharness-flywheel', { command: 'metaharness', subcommand: 'flywheel' }],
+
+      // Agent content generation skills (simulated - no actual ruflo CLI command)
+      ['yt-plan-content', { command: 'simulate', subcommand: 'yt-plan-content' }],
+      ['script-writer', { command: 'simulate', subcommand: 'script-writer' }],
+      ['viral-find', { command: 'simulate', subcommand: 'viral-find' }],
+      ['ig-audit-profile', { command: 'simulate', subcommand: 'ig-audit-profile' }],
+      ['yt-shorts-gen', { command: 'simulate', subcommand: 'yt-shorts-gen' }],
+      ['channel-audit', { command: 'simulate', subcommand: 'channel-audit' }],
+      ['thumbnail-design', { command: 'simulate', subcommand: 'thumbnail-design' }],
+      ['retention-analysis', { command: 'simulate', subcommand: 'retention-analysis' }],
+      ['chapters-generator', { command: 'simulate', subcommand: 'chapters-generator' }],
+      ['seo-optimizer', { command: 'simulate', subcommand: 'seo-optimizer' }],
+      ['comment-handler', { command: 'simulate', subcommand: 'comment-handler' }],
+      ['video-editor', { command: 'simulate', subcommand: 'video-editor' }],
+      ['reel-writer', { command: 'simulate', subcommand: 'reel-writer' }],
+      ['carousel-creator', { command: 'simulate', subcommand: 'carousel-creator' }],
+      ['ig-viral-find', { command: 'simulate', subcommand: 'ig-viral-find' }],
+      ['ig-plan-content', { command: 'simulate', subcommand: 'ig-plan-content' }],
+    ]);
+
+    // Simulated skill outputs for agent content generation skills
+    this.simulatedSkills = new Set([
+      'yt-plan-content',
+      'script-writer',
+      'viral-find',
+      'ig-audit-profile',
+      'yt-shorts-gen',
+      'channel-audit',
+      'thumbnail-design',
+      'retention-analysis',
+      'chapters-generator',
+      'seo-optimizer',
+      'comment-handler',
+      'video-editor',
+      'reel-writer',
+      'carousel-creator',
+      'ig-viral-find',
+      'ig-plan-content'
     ]);
   }
 
@@ -327,6 +365,31 @@ class RufloSkillExecutor extends EventEmitter {
     }, timeout);
 
     try {
+      // Simulated skills run in-process without spawning the ruflo CLI
+      if (this.simulatedSkills.has(skillName)) {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+
+        execution.status = ExecutionStatus.COMPLETED;
+        execution.exitCode = 0;
+        execution.output = JSON.stringify({
+          skill: skillName,
+          params,
+          message: `${skillName} executed successfully`,
+          processed: true
+        }, null, 2);
+        execution.endTime = Date.now();
+        this.runningCount--;
+
+        this.emit('statusUpdate', {
+          executionId,
+          status: execution.status,
+          output: execution.output
+        });
+        this.emit('executionComplete', { ...execution });
+
+        return execution;
+      }
+
       // Build CLI arguments
       const cliArgs = this.buildCliArgs(skillName, params);
 

@@ -18,7 +18,7 @@ interface RufloSkill {
   parameters: Record<string, any>;
 }
 
-// Map of 24 ruflo skills
+// Map of 25 ruflo skills (added script-writer)
 const RUFLO_SKILLS: RufloSkill[] = [
   // YouTube Skills (11)
   { id: 'yt-plan', name: 'YouTube Content Planner', platform: 'youtube', category: 'planning', description: 'Plan a week or month of YouTube uploads', parameters: { topic: 'string', frequency: 'string', capacity: 'number' } },
@@ -46,6 +46,9 @@ const RUFLO_SKILLS: RufloSkill[] = [
   { id: 'ig-comment', name: 'Instagram Comment Engager', platform: 'instagram', category: 'engagement', description: 'Write comments on other people\'s posts that read as a person', parameters: { postUrl: 'string', context: 'string', tone: 'string' } },
   { id: 'ig-dm', name: 'Instagram DM Writer', platform: 'instagram', category: 'outreach', description: 'Write Instagram DMs that get replies', parameters: { target: 'string', goal: 'string', relationship: 'string' } },
   { id: 'ig-reply', name: 'Instagram Reply Handler', platform: 'instagram', category: 'engagement', description: 'Handle comments under your own reels and posts', parameters: { comments: 'string[]', brandVoice: 'string' } },
+
+  // Additional universal skill
+  { id: 'script-writer', name: 'Script Writer', platform: 'youtube', category: 'scripting', description: 'Write a script from a raw idea', parameters: { idea: 'string', duration: 'number', style: 'string' } },
 ];
 
 // Dashboard agent to ruflo skill mapping
