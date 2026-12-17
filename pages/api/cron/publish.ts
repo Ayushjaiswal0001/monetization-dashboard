@@ -6,7 +6,13 @@ import {
   getDueScheduleBlockers,
   updateContentSchedule
 } from '../../../lib/content-schedule-store';
-import { validatePublicMediaUrl, validateVideoResponseHeaders } from '../../../lib/media-format';
+import {
+  MAX_UPLOAD_BYTES,
+  validatePublicMediaUrl,
+  validateVideoBuffer,
+  validateVideoResponseHeaders
+} from '../../../lib/media-format';
+import { requestPublicMedia } from '../../../lib/safe-media-fetch';
 import { getActiveInstagramAccessToken } from '../../../lib/instagram-token';
 
 const MAX_ATTEMPTS = 12;
@@ -301,25 +307,60 @@ async function uploadYouTubeShort(
     return failPermanent(row, `The ${channelConfig.tokenEnvName} token is not authorized for channel ${channelConfig.channelId}.`, 'channel_verification_failed');
   }
 
-  // Validate the media response before creating an upload session.
-  let response: Response;
+  // Resolve and pin a public IP, reject redirects, and enforce media headers
+  // before buffering the video for Google's resumable upload.
+  let response: Awaited<ReturnType<typeof requestPublicMedia>>;
   try {
-    response = await fetch(row.media_url as string, { signal: AbortSignal.timeout(60_000) });
+    response = await requestPublicMedia(row.media_url);
   } catch {
-    const nextStatus = await retryOrFail(row, 'Could not reach the video URL from the publisher.');
+    const nextStatus = await retryOrFail(row, 'Could not safely reach the public video URL from the publisher.');
     return { id: row.id, status: nextStatus, reason: 'media_fetch_failed' };
   }
-  if (!response.ok || !response.body) {
-    const nextStatus = await retryOrFail(row, `Failed to fetch video from media URL (HTTP ${response.status}).`);
+  if (response.statusCode !== 200) {
+    const statusCode = response.statusCode || 0;
+    response.resume();
+    const nextStatus = await retryOrFail(row, `Failed to fetch video from media URL (HTTP ${statusCode}; redirects are not followed).`);
     return { id: row.id, status: nextStatus, reason: 'media_fetch_failed' };
   }
+
+  const contentTypeHeader = response.headers['content-type'];
+  const contentLengthHeader = response.headers['content-length'];
+  const contentLength = contentLengthHeader === undefined
+    ? undefined
+    : Number(Array.isArray(contentLengthHeader) ? contentLengthHeader[0] : contentLengthHeader);
   const headerCheck = validateVideoResponseHeaders({
-    contentType: response.headers.get('content-type'),
-    contentLength: Number(response.headers.get('content-length')) || undefined
-  });
+    contentType: Array.isArray(contentTypeHeader) ? contentTypeHeader[0] : contentTypeHeader,
+    contentLength
+  }, { requireMp4: true });
   if (!headerCheck.ok) {
-    await response.body.cancel().catch(() => undefined);
-    return failPermanent(row, `Video URL is not an acceptable video: ${headerCheck.reason}.`, `invalid_media_${headerCheck.reason}`);
+    response.resume();
+    return failPermanent(row, `Video URL is not an acceptable MP4: ${headerCheck.reason}.`, `invalid_media_${headerCheck.reason}`);
+  }
+
+  const chunks: Buffer[] = [];
+  let size = 0;
+  try {
+    for await (const chunk of response) {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      size += bytes.length;
+      if (size > MAX_UPLOAD_BYTES) {
+        response.destroy();
+        return failPermanent(row, `Video exceeds the ${MAX_UPLOAD_BYTES}-byte upload limit.`, 'media_too_large');
+      }
+      chunks.push(bytes);
+    }
+  } catch {
+    const nextStatus = await retryOrFail(row, 'Video download was interrupted before completion.');
+    return { id: row.id, status: nextStatus, reason: 'media_fetch_failed' };
+  }
+  if (contentLength !== undefined && size !== contentLength) {
+    const nextStatus = await retryOrFail(row, 'Video Content-Length did not match the downloaded byte count.');
+    return { id: row.id, status: nextStatus, reason: 'media_length_mismatch' };
+  }
+  const buffer = Buffer.concat(chunks, size);
+  const bufferCheck = validateVideoBuffer(buffer);
+  if (!bufferCheck.ok || bufferCheck.contentType !== 'video/mp4') {
+    return failPermanent(row, `Video payload is not a valid MP4 (${bufferCheck.reason || 'invalid_mp4'}).`, 'invalid_media_payload');
   }
 
   const metadata = {
@@ -335,21 +376,6 @@ async function uploadYouTubeShort(
       selfDeclaredMadeForKids: false
     }
   };
-
-  const videoFileName = `youtube_${row.id}.mp4`;
-  const chunks: Uint8Array[] = [];
-  const reader = response.body.getReader();
-  let size = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) { chunks.push(value); size += value.length; }
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const buffer = Buffer.concat(chunks.map(c => new Uint8Array(c)));
 
   const url = new URL('https://youtube.googleapis.com/upload/youtube/v3/videos');
   url.searchParams.set('uploadType', 'resumable');
