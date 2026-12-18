@@ -429,28 +429,39 @@ async function uploadToBlob(filePath, filename) {
 
   const fileData = readFileSync(filePath);
 
-  // Vercel Blob upload: GET presigned URL, then PUT to that URL
-  // The /upload endpoint returns a presigned URL via a POST, but the actual
-  // upload must use PUT. We'll use the direct PUT approach with the token.
-  // See: https://vercel.com/docs/functions/blob-storage#upload
-  const uploadUrl = `https://blob.vercel-storage.com/generated/${filename}`;
-
-  const response = await fetch(uploadUrl, {
-    method: 'PUT',
+  // Step 1: Get a presigned URL from Vercel Blob
+  const uploadResponse = await fetch('https://blob.vercel-storage.com/upload', {
+    method: 'POST',
     headers: {
       'Authorization': `Bearer ${blobToken}`,
       'Content-Type': 'video/mp4',
-      'X-Vercel-Blob-Path': `generated/${filename}`,
+      'X-Pathname': `generated/${filename}`,
+    },
+  });
+
+  if (!uploadResponse.ok) {
+    const errorBody = await uploadResponse.text();
+    throw new Error(`Blob upload presign failed: ${uploadResponse.status} ${errorBody}`);
+  }
+
+  const { url, token } = await uploadResponse.json();
+
+  // Step 2: Upload the video file to the presigned URL using PUT
+  const upload = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'video/mp4',
     },
     body: fileData,
   });
 
-  if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`Blob upload failed: ${response.status} ${error}`);
+  if (!upload.ok) {
+    const errorBody = await uploadResponse.text();
+    throw new Error(`Blob upload failed: ${upload.status} ${errorBody}`);
   }
 
-  const result = await response.json();
+  const result = await uploadResponse.json();
   console.log('✓ Video uploaded to Vercel Blob:', result.url);
   return result.url;
 }
