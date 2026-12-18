@@ -215,12 +215,13 @@ function formatDrawtextFilter(label, text, fontSize, fontColor, nextLabel) {
   // x=(w-text_w)/2 is an ffmpeg expression evaluated at runtime
   // enable='between(t,...' is also an ffmpeg expression
   // Brackets are preserved literally because we use spawn arg arrays, not shell string joining
-  return `[${label}]drawtext=text='${text}':fontsize=${fontSize}:fontcolor=${fontColor}:x=(w-text_w)/2:enable='between(t,0,1)':fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2[${nextLabel}]`;
+  // Return using the labels directly - they already have brackets added above
+  return `${label}drawtext=text='${text}':fontsize=${fontSize}:fontcolor=${fontColor}:x=(w-text_w)/2:enable='between(t,0,1)':fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2${nextLabel}`;
 }
 
 // Build ffmpeg command args using spawn arg arrays to preserve brackets literally
 // Avoids shell escaping that can strip [ and ] characters
-function spawnFFmpegArgs(filterComplex, duration) {
+function spawnFFmpegArgs(filterComplex, duration, outputPath) {
   return [
     '-y', // Overwrite output
     '-filter_complex', filterComplex,
@@ -311,7 +312,7 @@ async function createVideo(content, outputPath) {
 
   // Build ffmpeg command with AAC stereo audio using spawn arg arrays
   // This preserves brackets literally instead of going through shell escaping
-  const args = spawnFFmpegArgs(filterComplex, duration);
+  const args = spawnFFmpegArgs(filterComplex, duration, outputPath);
 
   return new Promise((resolve, reject) => {
     const ffmpeg = spawn('ffmpeg', args);
