@@ -383,10 +383,10 @@ async function validateVideo(filePath) {
     throw new Error('ffprobe failed to analyze video');
   }
 
-  // Parse csv output: [codec_name, width, height, duration]
+  // Parse csv output: [codec, width, height, duration]
   // Example: "h264,1080,1920,30.600000"
   const csvOutput = result.stdout.trim();
-  const [, codec, widthStr, heightStr, durationStr] = csvOutput.split(',');
+  const [codec, widthStr, heightStr, durationStr] = csvOutput.split(',');
 
   const width = Number.parseInt(widthStr, 10);
   const height = Number.parseInt(heightStr, 10);
@@ -396,7 +396,7 @@ async function validateVideo(filePath) {
     throw new Error('Invalid resolution: could not parse width/height from ffprobe output: ' + csvOutput);
   }
 
-  console.log(`Video info: ${width}x${height}, ${duration}s`);
+  console.log(`Video info: ${codec} ${width}x${height}, ${duration}s`);
 
   if (width !== 1080 || height !== 1920) {
     throw new Error(`Invalid resolution: ${width}x${height}, expected 1080x1920`);
