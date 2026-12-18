@@ -429,41 +429,21 @@ async function uploadToBlob(filePath, filename) {
 
   const fileData = readFileSync(filePath);
 
-  // Step 1: Get a presigned URL from Vercel Blob
-  const uploadResponse = await fetch('https://blob.vercel-storage.com/upload', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${blobToken}`,
-      'Content-Type': 'video/mp4',
-      'X-Pathname': `generated/${filename}`,
-    },
-  });
+  // Use @vercel/blob SDK's put() function with the token and file path
+  // This handles the POST /upload + PUT flow internally
+  const uploaded = await put(
+    filename,               // The key/name for the file in the blob store
+    fileData,               // The file content (Buffer | string | Readable)
+    {
+      // Optional: customize the upload
+      token: blobToken,     // Provide the token explicitly if needed
+      // acl: 'public',      // Make the file publicly accessible (default: private)
+      // contentType: 'video/mp4',  // Override content type detection
+    }
+  );
 
-  if (!uploadResponse.ok) {
-    const errorBody = await uploadResponse.text();
-    throw new Error(`Blob upload presign failed: ${uploadResponse.status} ${errorBody}`);
-  }
-
-  const { url, token } = await uploadResponse.json();
-
-  // Step 2: Upload the video file to the presigned URL using PUT
-  const upload = await fetch(url, {
-    method: 'PUT',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'video/mp4',
-    },
-    body: fileData,
-  });
-
-  if (!upload.ok) {
-    const errorBody = await uploadResponse.text();
-    throw new Error(`Blob upload failed: ${upload.status} ${errorBody}`);
-  }
-
-  const result = await uploadResponse.json();
-  console.log('✓ Video uploaded to Vercel Blob:', result.url);
-  return result.url;
+  console.log('✓ Video uploaded to Vercel Blob:', uploaded.url);
+  return uploaded.url;
 }
 
 // Insert schedule into Neon database via API
