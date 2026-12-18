@@ -197,6 +197,51 @@ function escapeDrawtext(text) {
     .replace(/\}/g, '\\}');
 }
 
+// Single formatter function that ensures [ and ] are never lost in filter strings
+// This is the ONE place where drawtext filter format strings are constructed
+// Uses label/nextLabel directly - brackets are preserved literally via spawn arg arrays
+function formatDrawtextFilter(label, text, fontSize, fontColor, nextLabel) {
+  // Ensure label starts with [ and ends with ] for ffmpeg filter compatibility
+  // If label doesn't already have brackets, add them
+  if (!label.startsWith('[')) label = '[' + label;
+  if (!label.endsWith(']')) label = label + ']';
+
+  // Ensure nextLabel starts with [ and ends with ]
+  // If nextLabel doesn't already have brackets, add them
+  if (!nextLabel.startsWith('[')) nextLabel = '[' + nextLabel;
+  if (!nextLabel.endsWith(']')) nextLabel = nextLabel + ']';
+
+  // Return the complete drawtext filter string
+  // x=(w-text_w)/2 is an ffmpeg expression evaluated at runtime
+  // enable='between(t,...' is also an ffmpeg expression
+  // Brackets are preserved literally because we use spawn arg arrays, not shell string joining
+  return `[${label}]drawtext=text='${text}':fontsize=${fontSize}:fontcolor=${fontColor}:x=(w-text_w)/2:enable='between(t,0,1)':fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2[${nextLabel}]`;
+}
+
+// Build ffmpeg command args using spawn arg arrays to preserve brackets literally
+// Avoids shell escaping that can strip [ and ] characters
+function spawnFFmpegArgs(filterComplex, duration) {
+  return [
+    '-y', // Overwrite output
+    '-filter_complex', filterComplex,
+    // Add silent AAC stereo audio track
+    '-f', 'lavfi',
+    '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100',
+    '-map', '[final]',
+    '-map', '1:a:0',
+    '-c:v', TARGET_CODEC,
+    '-preset', 'medium',
+    '-crf', '23',
+    '-pix_fmt', TARGET_PIX_FMT,
+    '-r', String(TARGET_FRAMERATE),
+    '-t', String(duration),
+    '-c:a', TARGET_AUDIO_CODEC,
+    '-b:a', '128k',
+    '-shortest',
+    outputPath,
+  ];
+}
+
 // Create a simple animated text video using ffmpeg
 async function createVideo(content, outputPath) {
   const { title, script, channelKey } = content;
@@ -243,7 +288,7 @@ async function createVideo(content, outputPath) {
 
     const escapedLine = escapeDrawtext(line);
     drawtextFilters.push(
-      `[${currentLabel}]drawtext=text='${escapedLine}':fontsize=${fontSize}:fontcolor=white:x=(w-text_w)/2:y=${yPos}:enable='between(t,${startTime.toFixed(2)},${endTime.toFixed(2)})':fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2[${nextLabel}]`
+      formatDrawtextFilter(currentLabel, escapedLine, fontSize, 'white', nextLabel)
     );
     currentLabel = nextLabel;
   });
@@ -251,43 +296,22 @@ async function createVideo(content, outputPath) {
   // Add title at top
   const escapedTitle = escapeDrawtext(title.slice(0, 50));
   drawtextFilters.push(
-    `[${currentLabel}]drawtext=text='${escapedTitle}':fontsize=50:fontcolor=0x00d4ff:x=(w-text_w)/2:y=100:fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2[titled]`
+    formatDrawtextFilter(currentLabel, escapedTitle, 50, '0x00d4ff', 'titled')
   );
   currentLabel = 'titled';
 
   // Add channel handle at bottom
   const escapedHandle = escapeDrawtext(`@${channelKey.toLowerCase()}`);
   drawtextFilters.push(
-    `[${currentLabel}]drawtext=text='${escapedHandle}':fontsize=40:fontcolor=0x888888:x=(w-text_w)/2:y=1800:fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf[final]`
+    formatDrawtextFilter(currentLabel, escapedHandle, 40, '0x888888', 'final')
   );
 
   // Join all drawtext filters with commas (they chain automatically)
   filterComplex += drawtextFilters.join(',');
 
-  // Build ffmpeg command with AAC stereo audio
-  const args = [
-    '-y', // Overwrite output
-    '-filter_complex', filterComplex,
-    // Add silent AAC stereo audio track
-    '-f', 'lavfi',
-    '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100',
-    '-map', '[final]',
-    '-map', '1:a:0',
-    '-c:v', TARGET_CODEC,
-    '-preset', 'medium',
-    '-crf', '23',
-    '-pix_fmt', TARGET_PIX_FMT,
-    '-r', String(TARGET_FRAMERATE),
-    '-t', String(duration),
-    '-c:a', TARGET_AUDIO_CODEC,
-    '-b:a', '128k',
-    '-shortest',
-    outputPath,
-  ];
-
-  console.log('Running ffmpeg with filter_complex:');
-  console.log(filterComplex);
-  console.log('Args:', args.join(' '));
+  // Build ffmpeg command with AAC stereo audio using spawn arg arrays
+  // This preserves brackets literally instead of going through shell escaping
+  const args = spawnFFmpegArgs(filterComplex, duration);
 
   return new Promise((resolve, reject) => {
     const ffmpeg = spawn('ffmpeg', args);
