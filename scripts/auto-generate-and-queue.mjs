@@ -429,12 +429,18 @@ async function uploadToBlob(filePath, filename) {
 
   const fileData = readFileSync(filePath);
 
-  const response = await fetch('https://blob.vercel-storage.com/upload', {
-    method: 'POST',
+  // Vercel Blob upload: GET presigned URL, then PUT to that URL
+  // The /upload endpoint returns a presigned URL via a POST, but the actual
+  // upload must use PUT. We'll use the direct PUT approach with the token.
+  // See: https://vercel.com/docs/functions/blob-storage#upload
+  const uploadUrl = `https://blob.vercel-storage.com/generated/${filename}`;
+
+  const response = await fetch(uploadUrl, {
+    method: 'PUT',
     headers: {
       'Authorization': `Bearer ${blobToken}`,
       'Content-Type': 'video/mp4',
-      'X-Pathname': `generated/${filename}`,
+      'X-Vercel-Blob-Path': `generated/${filename}`,
     },
     body: fileData,
   });
