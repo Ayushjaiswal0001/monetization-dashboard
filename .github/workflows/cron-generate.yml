@@ -1,0 +1,53 @@
+name: Auto Generate & Queue Videos
+
+on:
+  schedule:
+    # Run twice daily at 6 AM and 6 PM UTC
+    - cron: '0 6,18 * * *'
+  workflow_dispatch:  # Allow manual triggering for testing
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-generate-queue
+  cancel-in-progress: false
+
+jobs:
+  generate-and-queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run auto-generate-and-queue script
+        env:
+          AGENT_REACH_API_KEY: ${{ secrets.AGENT_REACH_API_KEY }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+        run: node scripts/auto-generate-and-queue.mjs
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: generation-logs
+          path: |
+            *.log
+          retention-days: 7

@@ -21,7 +21,7 @@ export default async function scheduleHandler(req: NextApiRequest, res: NextApiR
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
-  const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'https://monetization-dashboard-rho.vercel.app').replace(/\/+$/, '');
+  const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'https://monetization-dashboard-z6ac.vercel.app').replace(/\/+$/, '');
   const API_KEY = process.env.AGENT_REACH_API_KEY;
 
   if (!API_KEY) {

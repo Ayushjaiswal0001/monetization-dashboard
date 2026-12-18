@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import React from 'react';
 import Link from 'next/link';
 import { DashboardNav } from '../../components/dashboard-ui';
@@ -14,7 +14,11 @@ import {
   CheckCircle,
   AlertCircle,
   Filter,
-  MoreVertical
+  MoreVertical,
+  Upload,
+  Send,
+  FileVideo,
+  X
 } from 'lucide-react';
 import { io } from 'socket.io-client';
 
@@ -82,6 +86,10 @@ export default function SchedulesPage() {
     caption: '',
     channel: 'clipnest7876'
   });
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [publishingNow, setPublishingNow] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     fetchSchedules();
@@ -115,6 +123,75 @@ export default function SchedulesPage() {
     setAdminKey(value);
     if (value) window.sessionStorage.setItem('scheduleAdminKey', value);
     else window.sessionStorage.removeItem('scheduleAdminKey');
+  }
+
+  async function uploadVideoFile(file: File): Promise<string | null> {
+    setUploading(true);
+    setUploadProgress(0);
+    setSaveError('');
+    setSaveMessage('');
+
+    if (!adminKey) {
+      setSaveError('Enter the schedule admin key to upload a video. The key is kept only for this browser tab.');
+      setUploading(false);
+      return null;
+    }
+
+    try {
+      // Validate file type
+      if (!file.type.startsWith('video/mp4') && !file.name.toLowerCase().endsWith('.mp4')) {
+        setSaveError('Only MP4 video files are allowed.');
+        setUploading(false);
+        return null;
+      }
+
+      // Validate file size (100 MB)
+      const maxSize = 100 * 1024 * 1024;
+      if (file.size > maxSize) {
+        setSaveError(`File too large. Maximum size is ${maxSize / (1024 * 1024)} MB.`);
+        setUploading(false);
+        return null;
+      }
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const response = await fetch('/api/media/upload', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${adminKey}`
+        },
+        body: formData
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'Upload failed');
+      }
+
+      setSaveMessage('Video uploaded successfully!');
+      setUploadProgress(100);
+      return result.url;
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Upload failed');
+      return null;
+    } finally {
+      setUploading(false);
+      setTimeout(() => setUploadProgress(0), 2000);
+    }
+  }
+
+  async function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (file) {
+      const url = await uploadVideoFile(file);
+      if (url) {
+        setDraft(prev => ({ ...prev, mediaUrl: url }));
+      }
+    }
+    // Reset the input so the same file can be selected again
+    if (event.target) event.target.value = '';
   }
 
   async function createSchedule(event: React.FormEvent<HTMLFormElement>) {
@@ -157,6 +234,33 @@ export default function SchedulesPage() {
       setSaveError(error instanceof Error ? error.message : 'Could not save this schedule.');
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  async function publishNow(scheduleId: string) {
+    if (!adminKey) {
+      setSaveError('Admin key required to publish.');
+      return;
+    }
+
+    setPublishingNow(scheduleId);
+    try {
+      const response = await fetch(`/api/agent-reach/schedule/${scheduleId}`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${adminKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ status: 'scheduled' })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || 'Could not publish now.');
+      setSaveMessage('Published immediately!');
+      await fetchSchedules();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Publish failed.');
+    } finally {
+      setPublishingNow(null);
     }
   }
 
@@ -244,9 +348,40 @@ export default function SchedulesPage() {
             </div>
             {saveError && <p role="alert" className="mt-3 text-sm text-red-600">{saveError}</p>}
             {saveMessage && <p role="status" className="mt-3 text-sm text-green-600">{saveMessage}</p>}
-            <div className="mt-4 flex justify-end">
+            {uploading && (
+              <div className="mt-3">
+                <div className="flex items-center gap-2 text-sm text-blue-600">
+                  <Upload className="w-4 h-4 animate-spin" />
+                  <span>Uploading video... {uploadProgress}%</span>
+                </div>
+                <div className="mt-1 h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-blue-600 transition-all duration-300"
+                    style={{ width: `${uploadProgress}%` }}
+                  />
+                </div>
+              </div>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading || isSaving}
+                className="rounded-lg bg-slate-100 dark:bg-slate-700 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 disabled:opacity-50"
+              >
+                <Upload className="w-4 h-4 inline mr-1" />
+                Upload MP4
+              </button>
               <button type="submit" disabled={isSaving} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">{isSaving ? 'Saving…' : 'Save schedule'}</button>
             </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="video/mp4"
+              onChange={handleFileSelect}
+              className="hidden"
+              id="video-upload-input"
+            />
           </form>
         )}
 
@@ -355,12 +490,24 @@ export default function SchedulesPage() {
                             <StatusBadge status={item.status} />
                           </td>
                           <td className="px-4 py-2">
-                            <Link
-                              href={`/schedules/${item.id}`}
-                              className="text-blue-600 hover:text-blue-800 text-sm font-medium"
-                            >
-                              View
-                            </Link>
+                            <div className="flex items-center gap-2">
+                              <Link
+                                href={`/schedules/${item.id}`}
+                                className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                              >
+                                View
+                              </Link>
+                              {(['scheduled', 'pending'].includes(item.status)) && (
+                                <button
+                                  type="button"
+                                  onClick={() => publishNow(item.id)}
+                                  disabled={publishingNow === item.id}
+                                  className="px-2 py-1 text-xs font-medium text-white bg-green-600 hover:bg-green-700 rounded disabled:opacity-60"
+                                >
+                                  {publishingNow === item.id ? 'Publishing…' : 'Publish Now'}
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
