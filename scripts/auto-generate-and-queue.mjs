@@ -184,13 +184,23 @@ function markAsPosted(channelKey) {
   createWriteStream(markerFile).end('posted');
 }
 
+// Escape special characters for ffmpeg drawtext filter
+function escapeDrawtext(text) {
+  return text
+    .replace(/\\/g, '\\\\')  // Backslash first
+    .replace(/'/g, "\\'")    // Single quote
+    .replace(/:/g, '\\:')    // Colon
+    .replace(/%/g, '\\%')    // Percent
+    .replace(/\[/g, '\\[')   // Square brackets
+    .replace(/\]/g, '\\]')
+    .replace(/\{/g, '\\{')   // Curly braces
+    .replace(/\}/g, '\\}');
+}
+
 // Create a simple animated text video using ffmpeg
 async function createVideo(content, outputPath) {
   const { title, script, channelKey } = content;
   const channel = CHANNELS[channelKey];
-
-  // Create a text overlay script for ffmpeg
-  // We'll create a video with animated text, background color, and simple animations
 
   const duration = Math.min(MAX_DURATION_SECONDS, Math.max(15, script.length * 0.15)); // ~15-60 seconds
   const fontSize = 72;
@@ -212,47 +222,72 @@ async function createVideo(content, outputPath) {
   }
   if (currentLine) lines.push(currentLine.trim());
 
-  // Create filter complex for animated text
-  // We'll use drawtext with enable/timing for sequential appearance
+  // Build filter complex - chain drawtext filters sequentially without reusing input pads
+  // Start with base background
   let filterComplex = `color=c=0x1a1a2e:size=${TARGET_RESOLUTION}:rate=${TARGET_FRAMERATE}:duration=${duration}[base];`;
 
-  // Add animated background gradient
+  // Add animated background gradient overlay
   filterComplex += `color=c=0x16213e:size=${TARGET_RESOLUTION}:rate=${TARGET_FRAMERATE}:duration=${duration}[bg];`;
   filterComplex += `[base][bg]blend=all_mode='overlay':all_opacity=0.3[bg1];`;
+
+  // Chain all drawtext filters sequentially: each consumes the previous output
+  let currentLabel = 'bg1';
+  const drawtextFilters = [];
 
   // Add each line of text with animation
   lines.forEach((line, index) => {
     const startTime = index * (duration / (lines.length + 1));
     const endTime = startTime + (duration / lines.length);
     const yPos = (1920 - (lines.length * lineHeight)) / 2 + index * lineHeight;
+    const nextLabel = index === lines.length - 1 ? 'v' : `txt${index}`;
 
-    filterComplex += `[bg1]drawtext=text='${line.replace(/'/g, "\\'")}':fontsize=${fontSize}:fontcolor=white:x=(w-text_w)/2:y=${yPos}:enable='between(t,${startTime},${endTime})':fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2`;
-    if (index < lines.length - 1) filterComplex += ',';
-    else filterComplex += '[v]';
+    const escapedLine = escapeDrawtext(line);
+    drawtextFilters.push(
+      `${currentLabel}drawtext=text='${escapedLine}':fontsize=${fontSize}:fontcolor=white:x=(w-text_w)/2:y=${yPos}:enable='between(t,${startTime.toFixed(2)},${endTime.toFixed(2)})':fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2[${nextLabel}]`
+    );
+    currentLabel = nextLabel;
   });
 
   // Add title at top
-  filterComplex = filterComplex.replace('[v]', `[titled];[titled]drawtext=text='${title.replace(/'/g, "\\'").slice(0, 50)}':fontsize=50:fontcolor=0x00d4ff:x=(w-text_w)/2:y=100:fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2[v]`);
+  const escapedTitle = escapeDrawtext(title.slice(0, 50));
+  drawtextFilters.push(
+    `${currentLabel}drawtext=text='${escapedTitle}':fontsize=50:fontcolor=0x00d4ff:x=(w-text_w)/2:y=100:fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2[titled]`
+  );
+  currentLabel = 'titled';
 
   // Add channel handle at bottom
-  filterComplex += `;[v]drawtext=text='@${channelKey.toLowerCase()}':fontsize=40:fontcolor=0x888888:x=(w-text_w)/2:y=1800:fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf[final]`;
+  const escapedHandle = escapeDrawtext(`@${channelKey.toLowerCase()}`);
+  drawtextFilters.push(
+    `${currentLabel}drawtext=text='${escapedHandle}':fontsize=40:fontcolor=0x888888:x=(w-text_w)/2:y=1800:fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf[final]`
+  );
 
-  // Build ffmpeg command
+  // Join all drawtext filters with commas (they chain automatically)
+  filterComplex += drawtextFilters.join(',');
+
+  // Build ffmpeg command with AAC stereo audio
   const args = [
     '-y', // Overwrite output
     '-filter_complex', filterComplex,
+    // Add silent AAC stereo audio track
+    '-f', 'lavfi',
+    '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100',
     '-map', '[final]',
+    '-map', '1:a:0',
     '-c:v', TARGET_CODEC,
     '-preset', 'medium',
     '-crf', '23',
     '-pix_fmt', TARGET_PIX_FMT,
     '-r', String(TARGET_FRAMERATE),
     '-t', String(duration),
-    '-an', // No audio for now (can add background music later)
+    '-c:a', TARGET_AUDIO_CODEC,
+    '-b:a', '128k',
+    '-shortest',
     outputPath,
   ];
 
-  console.log('Running ffmpeg with args:', args.join(' '));
+  console.log('Running ffmpeg with filter_complex:');
+  console.log(filterComplex);
+  console.log('Args:', args.join(' '));
 
   return new Promise((resolve, reject) => {
     const ffmpeg = spawn('ffmpeg', args);
