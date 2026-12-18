@@ -229,7 +229,7 @@ function spawnFFmpegArgs(filterComplex, duration, outputPath) {
     '-f', 'lavfi',
     '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100',
     '-map', '[final]',
-    '-map', '1:a:0',
+    '-map', '0:a:0',
     '-c:v', TARGET_CODEC,
     '-preset', 'medium',
     '-crf', '23',
