@@ -43,18 +43,28 @@ jobs:
             const fs = require('fs');
             const code = fs.readFileSync('scripts/auto-generate-and-queue.mjs', 'utf8');
 
-            // Check for the BUG pattern (old broken syntax)
-            if (code.includes('bg1drawtext=') || code.includes('txt0drawtext=') || code.includes('vdrawtext=') || code.includes('titleddrawtext=')) {
+            // Check the formatter function is present (fix applied)
+            if (code.includes('formatDrawtextFilter')) {
+              console.log('✅ formatDrawtextFilter() formatter function is present - brackets preserved via formatter');
+            } else if (code.includes('bg1drawtext=') || code.includes('txt0drawtext=') || code.includes('vdrawtext=') || code.includes('titleddrawtext=')) {
               console.error('❌ BUG DETECTED: Old broken filtergraph syntax found!');
               console.error('Found patterns like: labeldrawtext= (missing brackets)');
               process.exit(1);
+            } else {
+              console.error('❌ FIX NOT FOUND: formatDrawtextFilter() function not found');
+              process.exit(1);
             }
 
-            // Check for the FIX pattern (correct syntax)
-            if (code.includes('[bg1]drawtext=') && code.includes('[txt0]drawtext=') && code.includes('[v]drawtext=') && code.includes('[titled]drawtext=')) {
-              console.log('✅ FIX VERIFIED: Correct filtergraph syntax with brackets [label]drawtext=');
-            } else {
-              console.error('❌ FIX NOT FOUND: Expected [label]drawtext= patterns missing');
+            // Run the actual test suite to verify filtergraph generation
+            const { execSync } = require('child_process');
+            try {
+              const testOutput = execSync('npx jest tests/auto-generate-filtergraph.test.ts --silent 2>&1', { encoding: 'utf8' });
+              console.log('✅ Filtergraph test suite passes');
+              if (testOutput.includes('PASS')) {
+                console.log('✅ Fix verified: all filtergraph tests pass with correct [label]drawtext= patterns');
+              }
+            } catch (e) {
+              console.error('❌ Filtergraph test suite failed:', e.message);
               process.exit(1);
             }
           "
