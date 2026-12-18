@@ -37,20 +37,20 @@ function generateFilterGraph(lines: string[], title: string, channelKey: string,
 
     const escapedLine = escapeDrawtext(line);
     drawtextFilters.push(
-      `${currentLabel}drawtext=text='${escapedLine}':fontsize=${fontSize}:fontcolor=white:x=(w-text_w)/2:y=${yPos}:enable='between(t,${startTime.toFixed(2)},${endTime.toFixed(2)})':fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2[${nextLabel}]`
+      `[${currentLabel}]drawtext=text='${escapedLine}':fontsize=${fontSize}:fontcolor=white:x=(w-text_w)/2:y=${yPos}:enable='between(t,${startTime.toFixed(2)},${endTime.toFixed(2)})':fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2[${nextLabel}]`
     );
     currentLabel = nextLabel;
   });
 
   const escapedTitle = escapeDrawtext(title.slice(0, 50));
   drawtextFilters.push(
-    `${currentLabel}drawtext=text='${escapedTitle}':fontsize=50:fontcolor=0x00d4ff:x=(w-text_w)/2:y=100:fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2[titled]`
+    `[${currentLabel}]drawtext=text='${escapedTitle}':fontsize=50:fontcolor=0x00d4ff:x=(w-text_w)/2:y=100:fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2[titled]`
   );
   currentLabel = 'titled';
 
   const escapedHandle = escapeDrawtext(`@${channelKey.toLowerCase()}`);
   drawtextFilters.push(
-    `${currentLabel}drawtext=text='${escapedHandle}':fontsize=40:fontcolor=0x888888:x=(w-text_w)/2:y=1800:fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf[final]`
+    `[${currentLabel}]drawtext=text='${escapedHandle}':fontsize=40:fontcolor=0x888888:x=(w-text_w)/2:y=1800:fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf[final]`
   );
 
   filterComplex += drawtextFilters.join(',');
@@ -90,8 +90,8 @@ describe('auto-generate-and-queue filtergraph', () => {
     }
 
     // Specifically, 'bg1' should only appear once as an input to drawtext
-    // In the chained format it appears as "bg1drawtext=" (no brackets around input pad when chaining)
-    const bg1Count = (filtergraph.match(/bg1drawtext=/g) || []).length;
+    // In the chained format it appears as "[bg1]drawtext=" (brackets around input pad)
+    const bg1Count = (filtergraph.match(/\[bg1\]drawtext=/g) || []).length;
     expect(bg1Count).toBe(1);
   });
 

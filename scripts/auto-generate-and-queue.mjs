@@ -243,7 +243,7 @@ async function createVideo(content, outputPath) {
 
     const escapedLine = escapeDrawtext(line);
     drawtextFilters.push(
-      `${currentLabel}drawtext=text='${escapedLine}':fontsize=${fontSize}:fontcolor=white:x=(w-text_w)/2:y=${yPos}:enable='between(t,${startTime.toFixed(2)},${endTime.toFixed(2)})':fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2[${nextLabel}]`
+      `[${currentLabel}]drawtext=text='${escapedLine}':fontsize=${fontSize}:fontcolor=white:x=(w-text_w)/2:y=${yPos}:enable='between(t,${startTime.toFixed(2)},${endTime.toFixed(2)})':fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2[${nextLabel}]`
     );
     currentLabel = nextLabel;
   });
@@ -251,14 +251,14 @@ async function createVideo(content, outputPath) {
   // Add title at top
   const escapedTitle = escapeDrawtext(title.slice(0, 50));
   drawtextFilters.push(
-    `${currentLabel}drawtext=text='${escapedTitle}':fontsize=50:fontcolor=0x00d4ff:x=(w-text_w)/2:y=100:fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2[titled]`
+    `[${currentLabel}]drawtext=text='${escapedTitle}':fontsize=50:fontcolor=0x00d4ff:x=(w-text_w)/2:y=100:fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2[titled]`
   );
   currentLabel = 'titled';
 
   // Add channel handle at bottom
   const escapedHandle = escapeDrawtext(`@${channelKey.toLowerCase()}`);
   drawtextFilters.push(
-    `${currentLabel}drawtext=text='${escapedHandle}':fontsize=40:fontcolor=0x888888:x=(w-text_w)/2:y=1800:fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf[final]`
+    `[${currentLabel}]drawtext=text='${escapedHandle}':fontsize=40:fontcolor=0x888888:x=(w-text_w)/2:y=1800:fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf[final]`
   );
 
   // Join all drawtext filters with commas (they chain automatically)
