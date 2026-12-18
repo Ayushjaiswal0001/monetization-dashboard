@@ -23,6 +23,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import https from 'node:https';
 import { fileURLToPath } from 'node:url';
+import { put } from '@vercel/blob';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = join(__filename, '..');
