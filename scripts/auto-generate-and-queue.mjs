@@ -427,18 +427,25 @@ async function validateVideo(filePath) {
 // Upload to Vercel Blob
 async function uploadToBlob(filePath, filename) {
   const blobToken = requiredEnv('BLOB_READ_WRITE_TOKEN');
+  const blobAccess = process.env.BLOB_ACCESS || 'public';
+
+  // Validate access option
+  if (blobAccess !== 'public' && blobAccess !== 'private') {
+    throw new Error(`Invalid BLOB_ACCESS: "${blobAccess}". Must be "public" or "private".`);
+  }
 
   const fileData = readFileSync(filePath);
 
   // Use @vercel/blob SDK's put() function with the token and file path
   // This handles the POST /upload + PUT flow internally
+  // The access option controls blob visibility: 'public' (public URL) or 'private' (OIDC-protected)
   const uploaded = await put(
     filename,               // The key/name for the file in the blob store
     fileData,               // The file content (Buffer | string | Readable)
     {
       // Optional: customize the upload
       token: blobToken,     // Provide the token explicitly if needed
-      // acl: 'public',      // Make the file publicly accessible (default: private)
+      access: blobAccess,   // Control blob visibility: 'public' or 'private'
       // contentType: 'video/mp4',  // Override content type detection
     }
   );
