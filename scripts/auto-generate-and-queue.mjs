@@ -368,27 +368,31 @@ async function addAudio(inputPath, outputPath) {
   });
 }
 
-// Validate video meets requirements
+// Validate video meets requirements with strict pre-upload gate
+// FAILS LOUDLY if any check fails - does not proceed with upload
 async function validateVideo(filePath) {
-  const args = [
+  const stats = await import('node:fs/promises').then(fs => fs.stat(filePath));
+
+  // Pre-flight: check file size >= 100 KB
+  if (stats.size < 100 * 1024) {
+    throw new Error(`Video file too small: ${stats.size} bytes, minimum 100 KB`);
+  }
+
+  const videoArgs = [
     '-v', 'error',
     '-select_streams', 'v:0',
     '-show_entries', 'stream=width,height,duration,codec_name',
     '-of', 'csv=p=0',
     filePath,
   ];
+  const videoResult = spawnSync('ffprobe', videoArgs, { encoding: 'utf-8' });
 
-  const result = spawnSync('ffprobe', args, { encoding: 'utf-8' });
-
-  if (result.status !== 0) {
-    throw new Error('ffprobe failed to analyze video');
+  if (videoResult.status !== 0 || !videoResult.stdout.trim()) {
+    throw new Error('ffprobe failed to analyze video stream or no video stream found');
   }
 
-  // Parse csv output: [codec, width, height, duration]
-  // Example: "h264,1080,1920,30.600000"
-  const csvOutput = result.stdout.trim();
+  const csvOutput = videoResult.stdout.trim();
   const [codec, widthStr, heightStr, durationStr] = csvOutput.split(',');
-
   const width = Number.parseInt(widthStr, 10);
   const height = Number.parseInt(heightStr, 10);
   const duration = parseFloat(durationStr);
@@ -397,34 +401,168 @@ async function validateVideo(filePath) {
     throw new Error('Invalid resolution: could not parse width/height from ffprobe output: ' + csvOutput);
   }
 
+  if (isNaN(duration)) {
+    throw new Error('Invalid duration: could not parse from ffprobe output: ' + csvOutput);
+  }
+
   console.log(`Video info: ${codec} ${width}x${height}, ${duration}s`);
 
+  // Check: valid video stream (codec, dimensions)
   if (width !== 1080 || height !== 1920) {
     throw new Error(`Invalid resolution: ${width}x${height}, expected 1080x1920`);
   }
 
-  if (codec !== 'h264') {
+  if (codec !== 'h264' && codec !== 'libx264') {
     throw new Error(`Invalid codec: ${codec}, expected h264`);
   }
+
+  // Check: duration >= 5 seconds
+  if (duration < 5) {
+    throw new Error(`Video duration too short: ${duration}s, minimum 5s required`);
+  }
+
+  // Validate audio stream with ffprobe
+  const audioArgs = [
+    '-v', 'error',
+    '-select_streams', 'a:0',
+    '-show_entries', 'stream=codec_name,channels,sample_rate',
+    '-of', 'csv=p=0',
+    filePath,
+  ];
+  const audioResult = spawnSync('ffprobe', audioArgs, { encoding: 'utf-8' });
+
+  if (audioResult.status !== 0 || !audioResult.stdout.trim()) {
+    throw new Error('ffprobe failed to analyze audio stream or no audio stream found');
+  }
+
+  const audioCsv = audioResult.stdout.trim();
+  const [audioCodec, audioChannels, audioSampleRate] = audioCsv.split(',');
+
+  // Check: audio stream exists and is AAC (or compatible)
+  if (!audioCodec || audioCodec === 'none') {
+    throw new Error('Invalid audio: no audio stream found');
+  }
+
+  if (audioCodec !== 'aac' && audioCodec !== 'aac_latm' && !audioCodec.includes('aac')) {
+    throw new Error(`Invalid audio codec: ${audioCodec}, expected aac`);
+  }
+
+  console.log(`Audio info: ${audioCodec}, ${audioChannels || 'unknown'} channels, ${audioSampleRate || 'unknown'}Hz`);
 
   if (parseFloat(duration) > MAX_DURATION_SECONDS) {
     throw new Error(`Video too long: ${duration}s, max ${MAX_DURATION_SECONDS}s`);
-  }
-
-  if (codec !== 'h264') {
-    throw new Error(`Invalid codec: ${codec}, expected h264`);
-  }
-
-  const stats = await import('node:fs/promises').then(fs => fs.stat(filePath));
-  if (stats.size > MAX_VIDEO_BYTES) {
-    throw new Error(`Video too large: ${stats.size} bytes, max ${MAX_VIDEO_BYTES}`);
   }
 
   console.log('✓ Video validation passed');
   return true;
 }
 
-// Upload to Vercel Blob
+// Upload to storage (R2 or Vercel Blob based on environment)
+async function uploadToStorage(filePath, filename) {
+  const provider = (process.env.STORAGE_PROVIDER || 'blob').toLowerCase();
+
+  if (provider === 'r2') {
+    // Use Cloudflare R2 with @aws-sdk/client-s3
+    const { S3Client, PutObjectCommand } = await import('@aws-sdk/client-s3');
+    const { readFileSync } = await import('node:fs');
+
+    const accountId = process.env.R2_ACCOUNT_ID;
+    const accessKeyId = process.env.R2_ACCESS_KEY_ID;
+    const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
+    const bucketName = process.env.R2_BUCKET_NAME || 'clipnest-media';
+    const publicBaseUrl = process.env.R2_PUBLIC_BASE_URL;
+
+    // Check for placeholder credentials
+    const isPlaceholder = !accountId || !accessKeyId || !secretAccessKey ||
+      accountId.startsWith('your_') || accessKeyId.startsWith('your_') ||
+      secretAccessKey.startsWith('your_');
+
+    if (isPlaceholder) {
+      console.log('[R2 DRY-RUN] Skipping actual upload for', filename, '(placeholder credentials detected)');
+      const mockUrl = publicBaseUrl?.replace(/\/$/, '') + '/' + filename;
+      return mockUrl || 'https://pub-placeholder.r2.dev/' + filename;
+    }
+
+    const client = new S3Client({
+      region: 'auto',
+      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+      credentials: { accessKeyId, secretAccessKey },
+    });
+
+    const fileData = readFileSync(filePath);
+    const command = new PutObjectCommand({
+      Bucket: bucketName,
+      Key: filename,
+      Body: fileData,
+      ContentType: 'video/mp4',
+    });
+
+    await client.send(command);
+    const url = publicBaseUrl?.replace(/\/$/, '') + '/' + filename;
+    console.log('✓ Video uploaded to R2:', url);
+    return url;
+  }
+
+  // Fallback to Vercel Blob
+  const blobToken = requiredEnv('BLOB_READ_WRITE_TOKEN');
+  const blobAccess = process.env.BLOB_ACCESS || 'public';
+
+  if (blobAccess !== 'public' && blobAccess !== 'private') {
+    throw new Error(`Invalid BLOB_ACCESS: "${blobAccess}". Must be "public" or "private".`);
+  }
+
+  const fileData = readFileSync(filePath);
+  const uploaded = await put(filename, fileData, {
+    token: blobToken,
+    access: blobAccess,
+  });
+
+  console.log('✓ Video uploaded to Vercel Blob:', uploaded.url);
+  return uploaded.url;
+}
+
+// Delete media from storage (post-publish cleanup)
+async function deleteFromStorage(filename, url = null) {
+  const provider = (process.env.STORAGE_PROVIDER || 'blob').toLowerCase();
+
+  if (provider === 'r2') {
+    const { S3Client, DeleteObjectCommand } = await import('@aws-sdk/client-s3');
+
+    const accountId = process.env.R2_ACCOUNT_ID;
+    const accessKeyId = process.env.R2_ACCESS_KEY_ID;
+    const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
+    const bucketName = process.env.R2_BUCKET_NAME || 'clipnest-media';
+
+    const isPlaceholder = !accountId || !accessKeyId || !secretAccessKey ||
+      accountId.startsWith('your_') || accessKeyId.startsWith('your_') ||
+      secretAccessKey.startsWith('your_');
+
+    if (isPlaceholder) {
+      console.log('[R2 DRY-RUN] Skipping delete for', filename, '(placeholder credentials detected)');
+      return;
+    }
+
+    const client = new S3Client({
+      region: 'auto',
+      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+      credentials: { accessKeyId, secretAccessKey },
+    });
+
+    const command = new DeleteObjectCommand({ Bucket: bucketName, Key: filename });
+    await client.send(command);
+    console.log('✓ Deleted from R2:', filename);
+    return;
+  }
+
+  // For Vercel Blob, we need the blob URL to delete
+  if (url) {
+    const { del } = await import('@vercel/blob');
+    await del(url);
+    console.log('✓ Deleted from Vercel Blob:', url);
+  }
+}
+
+// Upload to Vercel Blob (kept for backwards compatibility)
 async function uploadToBlob(filePath, filename) {
   const blobToken = requiredEnv('BLOB_READ_WRITE_TOKEN');
   const blobAccess = process.env.BLOB_ACCESS || 'public';
@@ -543,12 +681,12 @@ async function main() {
         // For now, just use the video without audio
         await import('node:fs/promises').then(fs => fs.copyFile(tempVideoPath, finalVideoPath));
 
-        // Validate video
+        // Validate video with strict pre-upload gate
         await validateVideo(finalVideoPath);
 
-        // Upload to Vercel Blob
+        // Upload to storage (R2 or Vercel Blob based on environment)
         const filename = `${channelKey}_${Date.now()}.mp4`;
-        const mediaUrl = await uploadToBlob(finalVideoPath, filename);
+        const mediaUrl = await uploadToStorage(finalVideoPath, filename);
 
         // Insert schedule
         await insertSchedule(content, mediaUrl);

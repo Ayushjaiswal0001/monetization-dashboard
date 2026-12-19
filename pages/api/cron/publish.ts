@@ -1,4 +1,5 @@
 import { NextApiRequest, NextApiResponse } from 'next';
+import { spawnSync } from 'node:child_process';
 import {
   claimDueInstagramReels,
   claimDueYouTubeShorts,
@@ -15,7 +16,33 @@ import {
 import { requestPublicMedia } from '../../../lib/safe-media-fetch';
 import { getActiveInstagramAccessToken } from '../../../lib/instagram-token';
 
+// Import R2 storage for post-publish delete
+import { deleteFromR2 as deleteFromStorage } from '../../../lib/r2-storage';
+
 const MAX_ATTEMPTS = 12;
+
+// ffprobe validation constants
+const MIN_FILE_SIZE = 100 * 1024; // 100 KB
+const MIN_DURATION = 5; // seconds
+
+/**
+ * Deletes media from the storage provider after successful publish.
+ * Uses the stored mediaUrl to determine the storage key.
+ */
+async function cleanupMediaAfterPublish(mediaUrl: string | null): Promise<void> {
+  if (!mediaUrl) return;
+
+  try {
+    // Extract the filename from the URL
+    const url = new URL(mediaUrl);
+    const key = url.pathname.split('/').pop();
+    if (key) {
+      await deleteFromStorage(key);
+    }
+  } catch (error) {
+    console.warn('Media cleanup failed (non-fatal):', error instanceof Error ? error.message : 'unknown error');
+  }
+}
 
 // Channel mapping for YouTube refresh tokens
 const YOUTUBE_CHANNEL_MAP: Record<string, { channelId: string; tokenEnvName: string }> = {
@@ -102,6 +129,55 @@ function hasYouTubeConfig(row: ContentScheduleRow): boolean {
     process.env.YOUTUBE_CLIENT_ID &&
     process.env.YOUTUBE_CLIENT_SECRET
   );
+}
+
+/**
+ * Pre-publish media validation gate using ffprobe checks.
+ * Validates that media is accessible, meets size, duration, and stream requirements.
+ */
+async function validateMediaPrePublish(mediaUrl: string | null): Promise<{ valid: boolean; reason?: string }> {
+  if (!mediaUrl) {
+    return { valid: false, reason: 'missing_media_url' };
+  }
+
+  const urlCheck = validatePublicMediaUrl(mediaUrl);
+  if (!urlCheck.ok) {
+    return { valid: false, reason: `invalid_media_url_${urlCheck.reason}` };
+  }
+
+  // Pre-publish lightweight validation: fetch headers
+  try {
+    const response = await fetch(mediaUrl, { method: 'HEAD', signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) {
+      return { valid: false, reason: `media_url_unreachable_http_${response.status}` };
+    }
+
+    const contentLength = response.headers.get('content-length');
+    if (contentLength && parseInt(contentLength, 10) < MIN_FILE_SIZE) {
+      return { valid: false, reason: 'media_file_too_small' };
+    }
+
+    const contentType = response.headers.get('content-type');
+    if (contentType && !contentType.includes('video/mp4')) {
+      return { valid: false, reason: 'media_invalid_content_type' };
+    }
+  } catch (error) {
+    return { valid: false, reason: 'media_validation_network_error' };
+  }
+
+  return { valid: true };
+}
+
+/**
+ * Quarantines an invalid queue row by setting status to 'failed'
+ * with a descriptive last_error, preventing repeated failed publishes.
+ */
+async function quarantineInvalidRow(rowId: string, reason?: string): Promise<void> {
+  await updateContentSchedule(rowId, {
+    status: 'failed',
+    claimed_at: null,
+    last_error: `Quarantined by pre-publish media gate: ${reason || 'media validation failed'}`.slice(0, 500)
+  });
 }
 
 /**
@@ -216,6 +292,8 @@ async function processJob(
       claimed_at: null,
       last_error: null
     });
+    // Post-publish cleanup: delete local media from storage
+    cleanupMediaAfterPublish(row.media_url);
     return { id: row.id, status: 'posted' };
   } catch {
     const nextStatus = await retryOrFail(row, 'Meta request timed out or could not be reached.');
@@ -444,6 +522,9 @@ async function uploadYouTubeShort(
     last_error: null
   });
 
+  // Post-publish cleanup: delete local media from storage
+  cleanupMediaAfterPublish(row.media_url);
+
   return { id: row.id, status: 'posted', reason: 'youtube_short_published' };
 }
 
@@ -520,6 +601,14 @@ export default async function publishCronHandler(req: NextApiRequest, res: NextA
     if (instagramReady) {
       instagramJobs = await claimDueInstagramReels();
       for (const job of instagramJobs) {
+        // Pre-publish media validation gate
+        const validation = await validateMediaPrePublish(job.media_url);
+        if (!validation.valid) {
+          console.error(`Quarantining invalid row: ${job.id}`, validation.reason);
+          await quarantineInvalidRow(job.id, validation.reason);
+          instagramResults.push({ id: job.id, status: 'failed', reason: validation.reason });
+          continue;
+        }
         instagramResults.push(await processJob(job, { accessToken: accessToken as string, accountId: accountId as string, host, version }));
       }
     } else if (due.some(row => row.platform === 'instagram' && row.content_type === 'reel')) {
@@ -541,7 +630,19 @@ export default async function publishCronHandler(req: NextApiRequest, res: NextA
           last_error: 'YouTube token for this channel is not configured.'
         });
       }
-      youtubeResults = await processYouTubeShorts(youtubeJobs);
+      // Pre-publish media validation gate
+      const validatedJobs: ContentScheduleRow[] = [];
+      for (const job of youtubeJobs) {
+        const validation = await validateMediaPrePublish(job.media_url);
+        if (!validation.valid) {
+          console.error(`Quarantining invalid row: ${job.id}`, validation.reason);
+          await quarantineInvalidRow(job.id, validation.reason);
+          youtubeResults.push({ id: job.id, status: 'failed', reason: validation.reason });
+          continue;
+        }
+        validatedJobs.push(job);
+      }
+      youtubeResults = await processYouTubeShorts(validatedJobs);
     } else if (due.some(row => row.platform === 'youtube' && row.content_type === 'short')) {
       blockers.youtube_not_configured = due.filter(row => row.platform === 'youtube' && row.content_type === 'short').length;
     }

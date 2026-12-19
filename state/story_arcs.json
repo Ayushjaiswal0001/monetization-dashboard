@@ -1,0 +1,30 @@
+{
+  "arcs": {
+    "the_lost_account": {
+      "title": "The Lost Account Arc",
+      "total_episodes": 3,
+      "current_episode": 1,
+      "episodes": [
+        {
+          "part": 1,
+          "hook": "I found an abandoned Roblox account from 2008 with impossible items...",
+          "cliffhanger": "Wait... someone just logged in right in front of me.",
+          "status": "ready"
+        },
+        {
+          "part": 2,
+          "hook": "Part 2: The owner sent me a private message that made my blood run cold.",
+          "cliffhanger": "They sent coordinates to a real-life location near my house.",
+          "status": "pending"
+        },
+        {
+          "part": 3,
+          "hook": "Final Part: What actually happened when I visited the coordinates.",
+          "cliffhanger": "Never touch abandoned accounts. Ever.",
+          "status": "pending"
+        }
+      ]
+    }
+  },
+  "active_arc": "the_lost_account"
+}
