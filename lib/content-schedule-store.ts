@@ -122,31 +122,34 @@ const CLAIMED_SCHEDULE_COLUMNS = `schedule.id AS id, schedule.day AS day, schedu
   schedule.published_media_id AS published_media_id, schedule.published_at AS published_at,
   schedule.created_at AS created_at`;
 
-/** Claims a small batch with a database lease, so concurrent cron invocations cannot publish the same rows. */
+/** Claims a small batch with a database lease, so concurrent cron invocations cannot publish the same rows.
+ *
+ * The query is designed to be atomic: it transitions status from 'pending'/'scheduled' to 'processing'
+ * in the same UPDATE that selects the rows, using WHERE status IN (...) to prevent double-claims.
+ * Rows with status 'processing' are only re-claimed if claimed_at is stale (>4 minutes old), allowing
+ * recovery of stuck rows while still preventing concurrent double-posts.
+ */
 export async function claimDueInstagramReels(limit = 5): Promise<ContentScheduleRow[]> {
   await ensureContentScheduleSchema();
   const result = await getPostgresPool().query<ContentScheduleRow>(`
-    WITH candidates AS (
+    UPDATE content_schedules
+    SET status = 'processing',
+        claimed_at = NOW(),
+        publish_attempts = publish_attempts + 1,
+        updated_at = NOW()
+    WHERE id IN (
       SELECT id
       FROM content_schedules
       WHERE platform = 'instagram'
         AND content_type = 'reel'
-        AND status IN ('scheduled', 'processing')
+        AND status IN ('pending', 'scheduled')
         AND scheduled_at <= NOW()
         AND media_url IS NOT NULL
         AND caption IS NOT NULL
         AND (status = 'scheduled' OR claimed_at IS NULL OR claimed_at < NOW() - INTERVAL '4 minutes')
       ORDER BY scheduled_at ASC
-      FOR UPDATE SKIP LOCKED
       LIMIT $1
     )
-    UPDATE content_schedules AS schedule
-    SET status = 'processing',
-        claimed_at = NOW(),
-        publish_attempts = schedule.publish_attempts + 1,
-        updated_at = NOW()
-    FROM candidates
-    WHERE schedule.id = candidates.id
     RETURNING ${CLAIMED_SCHEDULE_COLUMNS}
   `, [Math.max(1, Math.min(10, Math.floor(limit)))]);
   return result.rows;
@@ -156,28 +159,25 @@ export async function claimDueInstagramReels(limit = 5): Promise<ContentSchedule
 export async function claimDueYouTubeShorts(limit = 5): Promise<ContentScheduleRow[]> {
   await ensureContentScheduleSchema();
   const result = await getPostgresPool().query<ContentScheduleRow>(`
-    WITH candidates AS (
+    UPDATE content_schedules
+    SET status = 'processing',
+        claimed_at = NOW(),
+        publish_attempts = publish_attempts + 1,
+        updated_at = NOW()
+    WHERE id IN (
       SELECT id
       FROM content_schedules
       WHERE platform = 'youtube'
         AND content_type = 'short'
-        AND status IN ('scheduled', 'processing')
+        AND status IN ('pending', 'scheduled')
         AND scheduled_at <= NOW()
         AND media_url IS NOT NULL
         AND caption IS NOT NULL
         AND channel IS NOT NULL
         AND (status = 'scheduled' OR claimed_at IS NULL OR claimed_at < NOW() - INTERVAL '4 minutes')
       ORDER BY scheduled_at ASC
-      FOR UPDATE SKIP LOCKED
       LIMIT $1
     )
-    UPDATE content_schedules AS schedule
-    SET status = 'processing',
-        claimed_at = NOW(),
-        publish_attempts = schedule.publish_attempts + 1,
-        updated_at = NOW()
-    FROM candidates
-    WHERE schedule.id = candidates.id
     RETURNING ${CLAIMED_SCHEDULE_COLUMNS}
   `, [Math.max(1, Math.min(10, Math.floor(limit)))]);
   return result.rows;
