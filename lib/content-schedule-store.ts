@@ -112,15 +112,15 @@ export async function ensureContentScheduleSchema(): Promise<void> {
 const SCHEDULE_COLUMNS = `id, day, time, platform, content_type, title, status, agent, channel,
   viral_score, hook, scheduled_at, media_url, caption, meta_container_id, publish_attempts,
   claimed_at, last_error, published_media_id, published_at, created_at`;
-const CLAIMED_SCHEDULE_COLUMNS = `schedule.id AS id, schedule.day AS day, schedule.time AS time,
-  schedule.platform AS platform, schedule.content_type AS content_type, schedule.title AS title,
-  schedule.status AS status, schedule.agent AS agent, schedule.channel AS channel,
-  schedule.viral_score AS viral_score, schedule.hook AS hook, schedule.scheduled_at AS scheduled_at,
-  schedule.media_url AS media_url, schedule.caption AS caption,
-  schedule.meta_container_id AS meta_container_id, schedule.publish_attempts AS publish_attempts,
-  schedule.claimed_at AS claimed_at, schedule.last_error AS last_error,
-  schedule.published_media_id AS published_media_id, schedule.published_at AS published_at,
-  schedule.created_at AS created_at`;
+const CLAIMED_SCHEDULE_COLUMNS = `id AS id, day AS day, time AS time,
+  platform AS platform, content_type AS content_type, title AS title,
+  status AS status, agent AS agent, channel AS channel,
+  viral_score AS viral_score, hook AS hook, scheduled_at AS scheduled_at,
+  media_url AS media_url, caption AS caption,
+  meta_container_id AS meta_container_id, publish_attempts AS publish_attempts,
+  claimed_at AS claimed_at, last_error AS last_error,
+  published_media_id AS published_media_id, published_at AS published_at,
+  created_at AS created_at`;
 
 /** Claims a small batch with a database lease, so concurrent cron invocations cannot publish the same rows.
  *
