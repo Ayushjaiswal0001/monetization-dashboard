@@ -4,7 +4,7 @@ on:
   schedule:
     # Run twice daily at 6 AM and 6 PM UTC
     - cron: '0 6,18 * * *'
-  workflow_dispatch:  # Allow manual triggering for testing
+  workflow_dispatch: # Allow manual triggering for testing
 
 permissions:
   contents: read
@@ -43,7 +43,6 @@ jobs:
             const fs = require('fs');
             const code = fs.readFileSync('scripts/auto-generate-and-queue.mjs', 'utf8');
 
-            // Check the formatter function is present (fix applied)
             if (code.includes('formatDrawtextFilter')) {
               console.log('✅ formatDrawtextFilter() formatter function is present - brackets preserved via formatter');
             } else if (code.includes('bg1drawtext=') || code.includes('txt0drawtext=') || code.includes('vdrawtext=') || code.includes('titleddrawtext=')) {
@@ -55,7 +54,6 @@ jobs:
               process.exit(1);
             }
 
-            // Run the actual test suite to verify filtergraph generation
             const { execSync } = require('child_process');
             try {
               const testOutput = execSync('npx jest tests/auto-generate-filtergraph.test.ts --silent 2>&1', { encoding: 'utf8' });
