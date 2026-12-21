@@ -1,4 +1,4 @@
-name: Auto Generate & Queue Videos
+﻿name: Auto Generate & Queue Videos
 
 on:
   schedule:
