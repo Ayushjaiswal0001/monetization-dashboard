@@ -76,6 +76,17 @@ jobs:
           NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
         run: node scripts/auto-generate-and-queue.mjs
 
+      - name: Generate & Queue Zero-Manual Roblox Story for CLIPNEST7876
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          AGENT_REACH_API_KEY: ${{ secrets.AGENT_REACH_API_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_NAME: dailybyte-video-storage
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+        run: node scripts/generate-roblox-cloud.mjs
+
       - name: Upload logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
