@@ -202,22 +202,9 @@ function escapeDrawtext(text) {
 // This is the ONE place where drawtext filter format strings are constructed
 // Uses label/nextLabel directly - brackets are preserved literally via spawn arg arrays
 function formatDrawtextFilter(label, text, fontSize, fontColor, nextLabel) {
-  // Ensure label starts with [ and ends with ] for ffmpeg filter compatibility
-  // If label doesn't already have brackets, add them
-  if (!label.startsWith('[')) label = '[' + label;
-  if (!label.endsWith(']')) label = label + ']';
-
-  // Ensure nextLabel starts with [ and ends with ]
-  // If nextLabel doesn't already have brackets, add them
-  if (!nextLabel.startsWith('[')) nextLabel = '[' + nextLabel;
-  if (!nextLabel.endsWith(']')) nextLabel = nextLabel + ']';
-
-  // Return the complete drawtext filter string
-  // x=(w-text_w)/2 is an ffmpeg expression evaluated at runtime
-  // enable='between(t,...' is also an ffmpeg expression
-  // Brackets are preserved literally because we use spawn arg arrays, not shell string joining
-  // Return using the labels directly - they already have brackets added above
-  return `${label}drawtext=text='${text}':fontsize=${fontSize}:fontcolor=${fontColor}:x=(w-text_w)/2:enable='between(t,0,1)':fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:shadowcolor=black:shadowx=2:shadowy=2${nextLabel}`;
+  const inPad = label.startsWith('[') ? label : `[${label}]`;
+  const outPad = nextLabel.startsWith('[') ? nextLabel : `[${nextLabel}]`;
+  return `${inPad}drawtext=text='${text}':fontsize=${fontSize}:fontcolor=${fontColor}:x=(w-text_w)/2:y=(h-text_h)/2:enable='between(t,0,999)':fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:box=1:boxcolor=black@0.65:boxborderw=20:shadowcolor=black:shadowx=2:shadowy=2${outPad}`;
 }
 
 // Build ffmpeg command args using spawn arg arrays to preserve brackets literally
@@ -230,7 +217,7 @@ function spawnFFmpegArgs(filterComplex, duration, outputPath) {
     '-f', 'lavfi',
     '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100',
     '-map', '[final]',
-    '-map', '0:a:0',
+    '-map', '1:a:0',
     '-c:v', TARGET_CODEC,
     '-preset', 'medium',
     '-crf', '23',
@@ -290,7 +277,7 @@ async function createVideo(content, outputPath) {
 
     const escapedLine = escapeDrawtext(line);
     drawtextFilters.push(
-      formatDrawtextFilter(currentLabel, escapedLine, fontSize, 'white', nextLabel)
+      formatDrawtextFilter(currentLabel, escapedLine, fontSize, 'white', nextLabel).replace("y=(h-text_h)/2:enable='between(t,0,999)'", `y=${Math.round(yPos)}:enable='between(t,${startTime.toFixed(2)},${endTime.toFixed(2)})'`)
     );
     currentLabel = nextLabel;
   });
@@ -374,8 +361,8 @@ async function validateVideo(filePath) {
   const stats = await import('node:fs/promises').then(fs => fs.stat(filePath));
 
   // Pre-flight: check file size >= 100 KB
-  if (stats.size < 100 * 1024) {
-    throw new Error(`Video file too small: ${stats.size} bytes, minimum 100 KB`);
+  if (stats.size < (Number(process.env.MIN_VIDEO_BYTES) || 65536)) {
+    throw new Error(`Video file too small: ${stats.size} bytes, minimum configured size`);
   }
 
   const videoArgs = [
@@ -730,3 +717,4 @@ async function main() {
 }
 
 main();
+
