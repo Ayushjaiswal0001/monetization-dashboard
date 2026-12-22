@@ -201,19 +201,8 @@ function escapeDrawtext(text) {
 // Single formatter function that ensures [ and ] are never lost in filter strings
 // This is the ONE place where drawtext filter format strings are constructed
 // Uses label/nextLabel directly - brackets are preserved literally via spawn arg arrays
-function formatDrawtextFilter(label, text, fontSize, fontColor, nextLabel, opts = {}) {
+function formatDrawtextFilter(label, text, fontSize, fontColor, nextLabel) {
   const inPad = label.startsWith('[') ? label : `[${label}]`;
-  const outPad = nextLabel.startsWith('[') ? nextLabel : `[${nextLabel}]`;
-  const xExpr = opts.xExpr ?? '(w-text_w)/2';
-  const yExpr = opts.yExpr ?? '(h-text_h)/2';
-  const enableExpr = opts.enableExpr ?? 'between(t,0,999)';
-  const boxPart = opts.box === false
-    ? ''
-    : `:box=1:boxcolor=${opts.boxColor ?? 'black@0.72'}:boxborderw=${opts.boxBorder ?? 24}`;
-  const fontFile = opts.fontFile ?? '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
-  return `${inPad}drawtext=text='${text}':fontsize=${fontSize}:fontcolor=${fontColor}:x=${xExpr}:y=${yExpr}:enable='${enableExpr}':fontfile=${fontFile}${boxPart}:shadowcolor=black:shadowx=3:shadowy=3${outPad}`;
-};
-
   const outPad = nextLabel.startsWith('[') ? nextLabel : `[${nextLabel}]`;
   return `${inPad}drawtext=text='${text}':fontsize=${fontSize}:fontcolor=${fontColor}:x=(w-text_w)/2:y=(h-text_h)/2:enable='between(t,0,999)':fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:box=1:boxcolor=black@0.65:boxborderw=20:shadowcolor=black:shadowx=2:shadowy=2${outPad}`;
 }
@@ -245,55 +234,72 @@ function spawnFFmpegArgs(filterComplex, duration, outputPath) {
 // Create a simple animated text video using ffmpeg
 async function createVideo(content, outputPath) {
   const { title, script, channelKey } = content;
-  const theme = CHANNEL_THEMES[channelKey] ?? CHANNEL_THEMES.NEXUSNODE;
+  const channel = CHANNELS[channelKey];
 
-  const beats = script
-    .split(/(?<=[.!?])\s+|\n+/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .slice(0, 8);
-  const chunks = beats.length ? beats : [script.trim()];
+  const duration = Math.min(MAX_DURATION_SECONDS, Math.max(15, script.length * 0.15)); // ~15-60 seconds
+  const fontSize = 72;
+  const lineHeight = 100;
 
-  const beatDur = 4.2;
-  const duration = Math.min(MAX_DURATION_SECONDS, Math.max(16, chunks.length * beatDur));
+  // Wrap text for display
+  const words = script.split(' ');
+  const lines = [];
+  let currentLine = '';
+  const maxCharsPerLine = 35;
 
-  // Animated 9:16 canvas: drifting dual-tone gradient + Ken Burns zoom/pan + subtle progress bar
-  const filterComplex = [
-    `color=c=${theme.bgA}:s=${TARGET_RESOLUTION}:r=${TARGET_FRAMERATE}:d=${duration}[c0]`,
-    `color=c=${theme.bgB}:s=${TARGET_RESOLUTION}:r=${TARGET_FRAMERATE}:d=${duration},geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='128+90*sin(2*PI*T/8)'[c1]`,
-    `[c0][c1]overlay=shortest=1:format=auto,zoompan=z='1.0+0.08*sin(on/45)':x='iw/2-(iw/zoom/2)+40*cos(on/60)':y='ih/2-(ih/zoom/2)+30*sin(on/75)':d=1:s=${TARGET_RESOLUTION}:fps=${TARGET_FRAMERATE}[motion]`,
-    `[motion]drawbox=x=0:y=0:w=iw:h=240:color=black@0.55:t=fill,drawbox=x=0:y=ih-260:w=iw:h=260:color=black@0.65:t=fill[framed]`,
-    formatDrawtextFilter('framed', escapeDrawtext(theme.badge), 34, theme.accent, 'badged', {
-      xExpr: '72',
-      yExpr: '88',
-      box: false,
-    }),
-    formatDrawtextFilter('badged', escapeDrawtext(title.slice(0, 46)), 46, 'white', 'titled', {
-      xExpr: '(w-text_w)/2',
-      yExpr: '150',
-      box: false,
-    }),
-    ...chunks.map((chunk, i) => {
-      const start = (i * (duration / chunks.length)).toFixed(2);
-      const end = (((i + 1) * (duration / chunks.length)) - 0.15).toFixed(2);
-      const wrapped = chunk.match(/.{1,28}(\s|$)/g)?.map((l) => l.trim()).filter(Boolean).slice(0, 3).join('\\n') ?? chunk;
-      const out = i === chunks.length - 1 ? 'captioned' : `cap${i}`;
-      const prev = i === 0 ? 'titled' : `cap${i - 1}`;
-      return formatDrawtextFilter(prev, escapeDrawtext(wrapped), 64, 'white', out, {
-        xExpr: '(w-text_w)/2',
-        yExpr: '1120',
-        enableExpr: `between(t,${start},${end})`,
-        boxColor: 'black@0.78',
-        boxBorder: 28,
-      });
-    }),
-    formatDrawtextFilter('captioned', escapeDrawtext(`@${channelKey.toLowerCase()}`), 38, theme.accent, 'final', {
-      xExpr: '(w-text_w)/2',
-      yExpr: '1740',
-      box: false,
-    }),
-  ].join(';');
+  for (const word of words) {
+    if ((currentLine + ' ' + word).length > maxCharsPerLine) {
+      lines.push(currentLine.trim());
+      currentLine = word;
+    } else {
+      currentLine += (currentLine ? ' ' : '') + word;
+    }
+  }
+  if (currentLine) lines.push(currentLine.trim());
 
+  // Build filter complex - chain drawtext filters sequentially without reusing input pads
+  // Start with base background
+  let filterComplex = `color=c=0x1a1a2e:size=${TARGET_RESOLUTION}:rate=${TARGET_FRAMERATE}:duration=${duration}[base];`;
+
+  // Add animated background gradient overlay
+  filterComplex += `color=c=0x16213e:size=${TARGET_RESOLUTION}:rate=${TARGET_FRAMERATE}:duration=${duration}[bg];`;
+  filterComplex += `[base][bg]blend=all_mode='overlay':all_opacity=0.3[bg1];`;
+
+  // Chain all drawtext filters sequentially: each consumes the previous output
+  let currentLabel = 'bg1';
+  const drawtextFilters = [];
+
+  // Add each line of text with animation
+  lines.forEach((line, index) => {
+    const startTime = index * (duration / (lines.length + 1));
+    const endTime = startTime + (duration / lines.length);
+    const yPos = (1920 - (lines.length * lineHeight)) / 2 + index * lineHeight;
+    const nextLabel = index === lines.length - 1 ? 'v' : `txt${index}`;
+
+    const escapedLine = escapeDrawtext(line);
+    drawtextFilters.push(
+      formatDrawtextFilter(currentLabel, escapedLine, fontSize, 'white', nextLabel).replace("y=(h-text_h)/2:enable='between(t,0,999)'", `y=${Math.round(yPos)}:enable='between(t,${startTime.toFixed(2)},${endTime.toFixed(2)})'`)
+    );
+    currentLabel = nextLabel;
+  });
+
+  // Add title at top
+  const escapedTitle = escapeDrawtext(title.slice(0, 50));
+  drawtextFilters.push(
+    formatDrawtextFilter(currentLabel, escapedTitle, 50, '0x00d4ff', 'titled')
+  );
+  currentLabel = 'titled';
+
+  // Add channel handle at bottom
+  const escapedHandle = escapeDrawtext(`@${channelKey.toLowerCase()}`);
+  drawtextFilters.push(
+    formatDrawtextFilter(currentLabel, escapedHandle, 40, '0x888888', 'final')
+  );
+
+  // Join all drawtext filters with commas (they chain automatically)
+  filterComplex += drawtextFilters.join(',');
+
+  // Build ffmpeg command with AAC stereo audio using spawn arg arrays
+  // This preserves brackets literally instead of going through shell escaping
   const args = spawnFFmpegArgs(filterComplex, duration, outputPath);
 
   return new Promise((resolve, reject) => {
