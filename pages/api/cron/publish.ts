@@ -16,8 +16,8 @@ import {
 import { requestPublicMedia } from '../../../lib/safe-media-fetch';
 import { getActiveInstagramAccessToken } from '../../../lib/instagram-token';
 
-// Import R2 storage for post-publish delete
-import { deleteFromR2 as deleteFromStorage } from '../../../lib/r2-storage';
+// Import R2 storage for post-publish delete and presigned public URLs
+import { deleteFromR2 as deleteFromStorage, resolvePublicR2MediaUrl } from '../../../lib/r2-storage';
 
 const MAX_ATTEMPTS = 12;
 
@@ -50,6 +50,23 @@ const YOUTUBE_CHANNEL_MAP: Record<string, { channelId: string; tokenEnvName: str
   ACADEMIC_BIOHACKER: { channelId: 'UCr8jSmLa_o2BwNh8HuyZHAQ', tokenEnvName: 'YOUTUBE_REFRESH_TOKEN_ACADEMIC_BIOHACKER' },
   NATKHAAT_TOONS: { channelId: 'UC4OCY0qDwQqFnSCZw12sKxA', tokenEnvName: 'YOUTUBE_REFRESH_TOKEN_NATKHAAT_TOONS' }
 };
+
+const YOUTUBE_CHANNEL_ALIASES: Record<string, keyof typeof YOUTUBE_CHANNEL_MAP> = {
+  NEXUSNODE: 'NEXUSNODE',
+  ACADEMIC_BIOHACKER: 'ACADEMIC_BIOHACKER',
+  NATKHAAT_TOONS: 'NATKHAAT_TOONS',
+  NATKHAT_TOONS: 'NATKHAAT_TOONS'
+};
+
+function resolveYouTubeChannel(channel?: string | null): { channelId: string; tokenEnvName: string } | undefined {
+  if (!channel) return undefined;
+  const trimmed = channel.trim();
+  if (YOUTUBE_CHANNEL_MAP[trimmed]) return YOUTUBE_CHANNEL_MAP[trimmed];
+  const normalized = trimmed.toUpperCase().replace(/-/g, '_');
+  const aliasedKey = YOUTUBE_CHANNEL_ALIASES[normalized];
+  if (aliasedKey && YOUTUBE_CHANNEL_MAP[aliasedKey]) return YOUTUBE_CHANNEL_MAP[aliasedKey];
+  return Object.values(YOUTUBE_CHANNEL_MAP).find(cfg => cfg.channelId === trimmed);
+}
 
 // YouTube OAuth configuration is read at request time so a warm serverless
 // instance always sees the current environment values.
@@ -114,7 +131,7 @@ function blocker(row: Awaited<ReturnType<typeof getDueScheduleBlockers>>[number]
     if (!row.media_url || !row.caption) return 'missing_media_or_caption';
     if (!validatePublicMediaUrl(row.media_url).ok) return 'invalid_media_url';
     if (!row.channel) return 'missing_channel';
-    if (!YOUTUBE_CHANNEL_MAP[row.channel as keyof typeof YOUTUBE_CHANNEL_MAP]) return 'unknown_channel';
+    if (!resolveYouTubeChannel(row.channel)) return 'unknown_channel';
     return null;
   }
   return 'publisher_not_connected';
@@ -122,7 +139,7 @@ function blocker(row: Awaited<ReturnType<typeof getDueScheduleBlockers>>[number]
 
 /** True when the YouTube queue has everything it needs to attempt an upload. */
 function hasYouTubeConfig(row: ContentScheduleRow): boolean {
-  const channelConfig = row.channel ? YOUTUBE_CHANNEL_MAP[row.channel as keyof typeof YOUTUBE_CHANNEL_MAP] : undefined;
+  const channelConfig = resolveYouTubeChannel(row.channel);
   return Boolean(
     channelConfig &&
     process.env[channelConfig.tokenEnvName] &&
@@ -145,14 +162,20 @@ async function validateMediaPrePublish(mediaUrl: string | null): Promise<{ valid
     return { valid: false, reason: `invalid_media_url_${urlCheck.reason}` };
   }
 
-  // Pre-publish lightweight validation: fetch headers
+  // Pre-publish lightweight validation: use 1-byte GET range so GET-presigned R2 URLs succeed
   try {
-    const response = await fetch(mediaUrl, { method: 'HEAD', signal: AbortSignal.timeout(10_000) });
+    const response = await fetch(mediaUrl, {
+      method: 'GET',
+      headers: { Range: 'bytes=0-0' },
+      signal: AbortSignal.timeout(10_000)
+    });
     if (!response.ok) {
       return { valid: false, reason: `media_url_unreachable_http_${response.status}` };
     }
 
-    const contentLength = response.headers.get('content-length');
+    const contentRange = response.headers.get('content-range');
+    const rangeTotal = contentRange?.match(/\/(\d+)$/)?.[1];
+    const contentLength = rangeTotal || response.headers.get('content-length');
     if (contentLength && parseInt(contentLength, 10) < MIN_FILE_SIZE) {
       return { valid: false, reason: 'media_file_too_small' };
     }
@@ -205,7 +228,7 @@ async function retryOrFail(row: ContentScheduleRow, message: string): Promise<'p
 
 async function processJob(
   row: ContentScheduleRow,
-  options: { accessToken: string; accountId: string; host: string; version: string }
+  options: { accessToken: string; accountId: string; host: string; version: string; publicMediaUrl?: string | null }
 ): Promise<JobResult> {
   try {
     let containerId = row.meta_container_id;
@@ -216,7 +239,7 @@ async function processJob(
         'POST',
         {
           media_type: 'REELS',
-          video_url: row.media_url as string,
+          video_url: (options.publicMediaUrl || row.media_url) as string,
           caption: row.caption as string,
           share_to_feed: 'true'
         }
@@ -532,7 +555,7 @@ async function processYouTubeShorts(jobs: ContentScheduleRow[]): Promise<JobResu
   const results: JobResult[] = [];
 
   for (const job of jobs) {
-    const channelConfig = YOUTUBE_CHANNEL_MAP[job.channel as keyof typeof YOUTUBE_CHANNEL_MAP];
+    const channelConfig = resolveYouTubeChannel(job.channel);
     if (!channelConfig) {
       await updateContentSchedule(job.id, {
         status: 'failed',
@@ -601,15 +624,16 @@ export default async function publishCronHandler(req: NextApiRequest, res: NextA
     if (instagramReady) {
       instagramJobs = await claimDueInstagramReels();
       for (const job of instagramJobs) {
+        const publicMediaUrl = resolvePublicR2MediaUrl(job.media_url);
         // Pre-publish media validation gate
-        const validation = await validateMediaPrePublish(job.media_url);
+        const validation = await validateMediaPrePublish(publicMediaUrl);
         if (!validation.valid) {
           console.error(`Quarantining invalid row: ${job.id}`, validation.reason);
           await quarantineInvalidRow(job.id, validation.reason);
           instagramResults.push({ id: job.id, status: 'failed', reason: validation.reason });
           continue;
         }
-        instagramResults.push(await processJob(job, { accessToken: accessToken as string, accountId: accountId as string, host, version }));
+        instagramResults.push(await processJob(job, { accessToken: accessToken as string, accountId: accountId as string, host, version, publicMediaUrl }));
       }
     } else if (due.some(row => row.platform === 'instagram' && row.content_type === 'reel')) {
       blockers.instagram_not_configured = due.filter(row => row.platform === 'instagram' && row.content_type === 'reel').length;
@@ -633,14 +657,15 @@ export default async function publishCronHandler(req: NextApiRequest, res: NextA
       // Pre-publish media validation gate
       const validatedJobs: ContentScheduleRow[] = [];
       for (const job of youtubeJobs) {
-        const validation = await validateMediaPrePublish(job.media_url);
+        const publicMediaUrl = resolvePublicR2MediaUrl(job.media_url);
+        const validation = await validateMediaPrePublish(publicMediaUrl);
         if (!validation.valid) {
           console.error(`Quarantining invalid row: ${job.id}`, validation.reason);
           await quarantineInvalidRow(job.id, validation.reason);
           youtubeResults.push({ id: job.id, status: 'failed', reason: validation.reason });
           continue;
         }
-        validatedJobs.push(job);
+        validatedJobs.push(publicMediaUrl && publicMediaUrl !== job.media_url ? { ...job, media_url: publicMediaUrl } : job);
       }
       youtubeResults = await processYouTubeShorts(validatedJobs);
     } else if (due.some(row => row.platform === 'youtube' && row.content_type === 'short')) {

@@ -18,6 +18,7 @@ import {
   HeadObjectCommand,
 } from '@aws-sdk/client-s3';
 import { readFileSync } from 'node:fs';
+import { createHash, createHmac } from 'node:crypto';
 
 export interface R2Config {
   accountId: string;
@@ -178,4 +179,102 @@ export async function uploadMedia(
   });
 
   return { url: uploaded.url, provider: 'blob' };
+}
+
+function sha256Hex(data: string): string {
+  return createHash('sha256').update(data, 'utf8').digest('hex');
+}
+
+function hmacSha256(key: Buffer | string, data: string): Buffer {
+  return createHmac('sha256', key).update(data, 'utf8').digest();
+}
+
+/**
+ * Generates an AWS SigV4 presigned GET URL for an R2 object so external
+ * fetchers (e.g. Meta Graph API) can read objects even when r2.dev is 401.
+ */
+export function resolvePublicR2MediaUrl(mediaUrl: string | null, expiresInSeconds = 3600): string | null {
+  if (!mediaUrl) return mediaUrl;
+  let parsed: URL;
+  try {
+    parsed = new URL(mediaUrl);
+  } catch {
+    return mediaUrl;
+  }
+
+  // Already presigned
+  if (parsed.searchParams.has('X-Amz-Signature')) {
+    return mediaUrl;
+  }
+
+  const config = getR2Config();
+  if (isPlaceholderConfig(config)) {
+    return mediaUrl;
+  }
+
+  const publicBaseHost = (() => {
+    try {
+      return new URL(config.publicBaseUrl).hostname;
+    } catch {
+      return '';
+    }
+  })();
+
+  const isR2Url =
+    parsed.hostname.endsWith('.r2.dev') ||
+    parsed.hostname.endsWith('.r2.cloudflarestorage.com') ||
+    (publicBaseHost !== '' && parsed.hostname === publicBaseHost);
+
+  if (!isR2Url) {
+    return mediaUrl;
+  }
+
+  let key = parsed.pathname.replace(/^\/+/, '');
+  if (parsed.hostname.endsWith('.r2.cloudflarestorage.com') && key.startsWith(`${config.bucketName}/`)) {
+    key = key.slice(config.bucketName.length + 1);
+  }
+  if (!key) return mediaUrl;
+
+  const host = `${config.accountId}.r2.cloudflarestorage.com`;
+  const encodedKey = key.split('/').map(seg => encodeURIComponent(seg)).join('/');
+  const canonicalUri = `/${encodeURIComponent(config.bucketName)}/${encodedKey}`;
+
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const credentialScope = `${dateStamp}/auto/s3/aws4_request`;
+
+  const params = new URLSearchParams({
+    'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+    'X-Amz-Credential': `${config.accessKeyId}/${credentialScope}`,
+    'X-Amz-Date': amzDate,
+    'X-Amz-Expires': String(expiresInSeconds),
+    'X-Amz-SignedHeaders': 'host',
+  });
+  params.sort();
+
+  const canonicalQuerystring = params.toString().replace(/\+/g, '%20');
+  const canonicalRequest = [
+    'GET',
+    canonicalUri,
+    canonicalQuerystring,
+    `host:${host}\n`,
+    'host',
+    'UNSIGNED-PAYLOAD',
+  ].join('\n');
+
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    credentialScope,
+    sha256Hex(canonicalRequest),
+  ].join('\n');
+
+  const kDate = hmacSha256(`AWS4${config.secretAccessKey}`, dateStamp);
+  const kRegion = hmacSha256(kDate, 'auto');
+  const kService = hmacSha256(kRegion, 's3');
+  const kSigning = hmacSha256(kService, 'aws4_request');
+  const signature = createHmac('sha256', kSigning).update(stringToSign, 'utf8').digest('hex');
+
+  return `https://${host}${canonicalUri}?${canonicalQuerystring}&X-Amz-Signature=${signature}`;
 }
