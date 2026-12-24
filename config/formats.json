@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Short Format Registry",
+  "description": "Format IDs, required opening_moods, pacing hints, and hook templates for both channels.",
+  "type": "object",
+  "properties": {
+    "channels": {
+      "type": "object",
+      "description": "Per-channel format definitions",
+      "properties": {
+        "natkhat-toons": {
+          "type": "object",
+          "description": "Hindi YouTube channel - formats with Hindi hook templates",
+          "properties": {
+            "opening_moods": ["neutral", "suspense", "shock"],
+            "formats": {
+              "chase_twist": {
+                "id": "chase_twist",
+                "opening_mood": "suspense",
+                "pacing_hints": ["hook: 0-2s visual mystery", "beat1: quick escalation", "beat2: twist payoff", "beat3: punchline"],
+                "hook_templates": {
+                  "01": ["Is shahar mein, {object} ka raja...", "Bas... ab dekh, kya hota hai?"],
+                  "02": ["{object} ka secret mil gaya!", "Ek minute mein toh {object} ka asli raja chalta hai!"],
+                  "03": ["Wapas ka fun scene!", "Chalo bas dobara fail karte hain?"]
+                }
+              },
+              "mystery_hallway": {
+                "id": "mystery_hallway",
+                "opening_mood": "suspense",
+                "pacing_hints": ["hook: open door/glow, beat1: tension, beat2: reveal, beat3: payoff"],
+                "hook_templates": {
+                  "01": ["Koi rasta nahi chala... aise koi cheez?", "Pata nahi kahan tak jata yeh..."],
+                  "02": ["Wahan koi khamoshi hai!", "Andar kuch hidden hai..."],
+                  "03": ["Bas yehi dekho, kya kahoon?..."]
+                }
+              },
+              "comedy_fail": {
+                "id": "comedy_fail",
+                "opening_mood": "shock",
+                "pacing_hints": ["hook: visual fail instantly, beat1: build-up, beat2: fail payoff", "beat3: button punchline"],
+                "hook_templates": {
+                  "01": ["Wapas ka fun scene!", "Ab dekh isko... fail!", "{object} ka yeh nahi hota..."],
+                  "02": ["Kabhi kabhi humara yeh kya hota hai!", "Fail? Kabhi fail?"],
+                  "03": ["Wapas fail!", "Chalo bas dobara fail karte hain?"]
+                }
+              },
+              "pov_shock": {
+                "id": "pov_shock",
+                "opening_mood": "shock",
+                "pacing_hints": ["hook: POV first frame, beat1: escalation", "beat2: reveal", "beat3: emotional punch"],
+                "hook_templates": {
+                  "01": ["Aapka yeh scene...", "Kya aap isko dekhi?"],
+                  "02": ["Yeh sab aap ke liye hai!", "Aap hi toh yeh dekhi"],
+                  "03": ["Aur aap ko kya lagta hai?..."]
+                }
+              },
+              "horror_micro": {
+                "id": "horror_micro",
+                "opening_mood": "shock",
+                "pacing_hints": ["hook: shadow flicker, beat1: tension, beat2: scare moment", "beat3: dread exit"],
+                "hook_templates": {
+                  "01": ["Andar se aisa koi sound sunta hai...", "Bas yeh ek chhoti si cheez..."],
+                  "02": ["Aaya kya woh?", "Bas isko mat dekho..."],
+                  "03": ["Woh kya?...", "Bahut kuch baaki hai..."]
+                }
+              }
+            }
+          }
+        },
+        "clipnest": {
+          "type": "object",
+          "description": "English Instagram channel - formats with English hook templates",
+          "properties": {
+            "opening_moods": ["neutral", "suspense", "shock"],
+            "formats": {
+              "chase_twist": {
+                "id": "chase_twist",
+                "opening_mood": "suspense",
+                "pacing_hints": ["hook: 0-2s visual mystery", "beat1: quick escalation", "beat2: twist payoff", "beat3: punchline"],
+                "hook_templates": {
+                  "01": ["In this town, robots don't sleep, but they do charge!", "Watch this robot chase... something unexpected!"],
+                  "02": ["Found the robot's secret in this town!", "Something just changed in the robot world..."],
+                  "03": ["Now watch this... in this town", "And here's what happens next..."]
+                }
+              },
+              "mystery_hallway": {
+                "id": "mystery_hallway",
+                "opening_mood": "suspense",
+                "pacing_hints": ["hook: open door/glow, beat1: tension", "beat2: reveal", "beat3: payoff"],
+                "hook_templates": {
+                  "01": ["In this town, something is waiting down here...", "No way out, just an open door..."],
+                  "02": ["There's a secret in the hallway in this town!", "Follow it to the end..."],
+                  "03": ["Just look at this... in this town", "And the mystery is solved."]
+                }
+              },
+              "comedy_fail": {
+                "id": "comedy_fail",
+                "opening_mood": "shock",
+                "pacing_hints": ["hook: visual fail instantly", "beat1: build-up", "beat2: fail payoff"],
+                "hook_templates": {
+                  "01": ["In this town, watch this fail!", "Here comes the classic robot fail..."],
+                  "02": ["It failed again... in this town", "Same joke, new angle..."],
+                  "03": ["Watch the fail! in this town", "And that's the punchline."]
+                }
+              },
+              "pov_shock": {
+                "id": "pov_shock",
+                "opening_mood": "shock",
+                "pacing_hints": ["hook: POV first frame", "beat1: escalation", "beat2: reveal"],
+                "hook_templates": {
+                  "01": ["In this town, POV: the robot just woke up", "You see this from the robot's perspective..."],
+                  "02": ["This changes everything in this town", "And here's the twist..."],
+                  "03": ["And what you think happened?... in this town"]
+                }
+              },
+              "horror_micro": {
+                "id": "horror_micro",
+                "opening_mood": "shock",
+                "pacing_hints": ["hook: shadow flicker", "beat1: tension", "beat2: scare moment"],
+                "hook_templates": {
+                  "01": ["In this town, you hear something in the dark...", "Just one shadow, no one else..."],
+                  "02": ["It moved! in this town", "Don't look at the screen..."],
+                  "03": ["Did you see that? in this town", "Just leave it there..."]
+                }
+              }
+            }
+          }
+        }
+      },
+      "required": ["natkhat-toons", "clipnest"]
+    }
+  },
+  "required": ["channels"]
+}

@@ -24,6 +24,7 @@ import { pipeline } from 'node:stream/promises';
 import https from 'node:https';
 import { fileURLToPath } from 'node:url';
 import { put } from '@vercel/blob';
+import { hasSameDaySchedule } from '../lib/content-schedule-store.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = join(__filename, '..');
@@ -168,12 +169,29 @@ function generateContent(channelKey) {
 
 // Check if content was already posted today for this channel
 async function checkDuplicatePost(channelKey) {
-  // In a real implementation, this would query the Neon database
-  // For now, we'll use a simple file-based check
+  // Try database check first (primary source of truth for deduplicating)
+  try {
+    const today = new Date().toISOString().split('T')[0];
+    const channelConfig = CHANNELS[channelKey];
+    if (channelConfig && channelConfig.channelId) {
+      // Check for any existing schedule for this channel on the same day
+      // Use channelId (platform-specific) to match records in content_schedules table
+      const hasDbDuplicate = await hasSameDaySchedule({
+        channel: channelConfig.channelId,
+        localDate: today,
+      });
+      if (hasDbDuplicate) return true;
+    }
+  } catch (dbError) {
+    // Fall back to file-based check if database is unavailable
+    console.warn(`[checkDuplicatePost] Database check failed, falling back to file-based check:`, dbError.message);
+  }
+
+  // File-based fallback check
   const markerFile = join(tmpdir(), `.posted_${channelKey}_${new Date().toISOString().split('T')[0]}`);
   try {
     readFileSync(markerFile);
-    return true; // Already posted today
+    return true; // Already posted today (file-based)
   } catch {
     return false; // Not posted yet
   }

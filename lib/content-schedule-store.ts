@@ -325,3 +325,26 @@ export async function createContentSchedule(input: {
   ]);
   return result.rows[0];
 }
+
+/** Checks if a schedule already exists for the same channel and local date
+ * with a status that would prevent duplicate posting (scheduled, published, posted).
+ * Uses channel name matching since media URLs are generated as channelKey_timestamp.mp4
+ * and don't contain format-related metadata.
+ */
+export async function hasSameDaySchedule({
+  channel,
+  localDate,
+}: {
+  channel: string;
+  localDate: string;
+}): Promise<boolean> {
+  await ensureContentScheduleSchema();
+  const result = await getPostgresPool().query(
+    `SELECT COUNT(*) FROM content_schedules
+     WHERE channel = $1
+       AND scheduled_at::date = $2
+       AND status IN ('scheduled', 'published', 'posted')`,
+    [channel, localDate]
+  );
+  return result.rows[0].count > 0;
+}

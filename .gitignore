@@ -47,6 +47,9 @@ build-output*.log
 build-output*.txt
 nul
 
+# Render queue MP4 files (generated per-run, not source-controlled)
+queue/**/*.mp4
+
 # Local media working copies
 temp-videos/
 mon_temp_videos/
