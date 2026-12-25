@@ -25,4 +25,4 @@ jobs:
           curl --fail-with-body --silent --show-error \
             --request POST \
             --header "Authorization: Bearer ${CRON_SECRET}" \
-            https://monetization-dashboard-z6ac.vercel.app/api/cron/publish
+            https://monetization-dashboard-rho.vercel.app/api/cron/publish
