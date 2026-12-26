@@ -124,10 +124,13 @@ const CLAIMED_SCHEDULE_COLUMNS = `id AS id, day AS day, time AS time,
 
 /** Claims a small batch with a database lease, so concurrent cron invocations cannot publish the same rows.
  *
- * The query is designed to be atomic: it transitions status from 'pending'/'scheduled' to 'processing'
- * in the same UPDATE that selects the rows, using WHERE status IN (...) to prevent double-claims.
- * Rows with status 'processing' are only re-claimed if claimed_at is stale (>4 minutes old), allowing
- * recovery of stuck rows while still preventing concurrent double-posts.
+ * The query transitions due 'pending'/'scheduled' rows to 'processing' atomically.
+ * Rows already in 'processing' are re-claimed when their lease is stale, so a
+ * crashed or timed-out invocation can never leave a row stuck forever:
+ * - Instagram: 2 minutes (Meta container status polling)
+ * - YouTube: 15 minutes (long resumable upload)
+ * Instagram poll claims do not increment publish_attempts when a Meta container
+ * already exists, because repeated status polls are not failed attempts.
  */
 export async function claimDueInstagramReels(limit = 5): Promise<ContentScheduleRow[]> {
   await ensureContentScheduleSchema();
@@ -135,18 +138,19 @@ export async function claimDueInstagramReels(limit = 5): Promise<ContentSchedule
     UPDATE content_schedules
     SET status = 'processing',
         claimed_at = NOW(),
-        publish_attempts = publish_attempts + 1,
+        publish_attempts = publish_attempts + CASE WHEN meta_container_id IS NULL THEN 1 ELSE 0 END,
         updated_at = NOW()
     WHERE id IN (
       SELECT id
       FROM content_schedules
       WHERE platform = 'instagram'
         AND content_type = 'reel'
-        AND status IN ('pending', 'scheduled')
-        AND scheduled_at <= NOW()
         AND media_url IS NOT NULL
         AND caption IS NOT NULL
-        AND (status = 'scheduled' OR claimed_at IS NULL OR claimed_at < NOW() - INTERVAL '4 minutes')
+        AND (
+          (status IN ('pending', 'scheduled') AND scheduled_at <= NOW())
+          OR (status = 'processing' AND claimed_at IS NOT NULL AND claimed_at < NOW() - INTERVAL '2 minutes')
+        )
       ORDER BY scheduled_at ASC
       LIMIT $1
     )
@@ -155,7 +159,10 @@ export async function claimDueInstagramReels(limit = 5): Promise<ContentSchedule
   return result.rows;
 }
 
-/** Claims a small batch of YouTube Shorts for publishing, with database lease for idempotency. */
+/** Claims a small batch of YouTube Shorts for publishing, with database lease for idempotency.
+ * Due 'pending'/'scheduled' rows are claimed, and stale 'processing' rows are
+ * reclaimed after 15 minutes so interrupted uploads are retried.
+ */
 export async function claimDueYouTubeShorts(limit = 5): Promise<ContentScheduleRow[]> {
   await ensureContentScheduleSchema();
   const result = await getPostgresPool().query<ContentScheduleRow>(`
@@ -169,12 +176,13 @@ export async function claimDueYouTubeShorts(limit = 5): Promise<ContentScheduleR
       FROM content_schedules
       WHERE platform = 'youtube'
         AND content_type = 'short'
-        AND status IN ('pending', 'scheduled')
-        AND scheduled_at <= NOW()
         AND media_url IS NOT NULL
         AND caption IS NOT NULL
         AND channel IS NOT NULL
-        AND (status = 'scheduled' OR claimed_at IS NULL OR claimed_at < NOW() - INTERVAL '4 minutes')
+        AND (
+          (status IN ('pending', 'scheduled') AND scheduled_at <= NOW())
+          OR (status = 'processing' AND claimed_at IS NOT NULL AND claimed_at < NOW() - INTERVAL '15 minutes')
+        )
       ORDER BY scheduled_at ASC
       LIMIT $1
     )

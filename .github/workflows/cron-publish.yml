@@ -21,8 +21,9 @@ jobs:
       - name: Process due Instagram Reels
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          VERCEL_PROD_URL: ${{ vars.VERCEL_PROD_URL || 'https://monetization-dashboard-rho.vercel.app' }}
         run: |
           curl --fail-with-body --silent --show-error \
             --request POST \
             --header "Authorization: Bearer ${CRON_SECRET}" \
-            https://monetization-dashboard-rho.vercel.app/api/cron/publish
+            ${VERCEL_PROD_URL%/}/api/cron/publish

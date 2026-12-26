@@ -1,0 +1,173 @@
+{
+  "name": "Format Decision Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "cronExpression": "0 12 * * *",
+        "timezone": "Asia/Kolkata",
+        "triggerTimes": {
+          "item": [
+            {
+              "mode": "cron",
+              "cronExpression": "0 12 * * *"
+            },
+            {
+              "mode": "cron",
+              "cronExpression": "0 18 * * *"
+            },
+            {
+              "mode": "cron",
+              "cronExpression": "30 21 * * *"
+            },
+            {
+              "mode": "cron",
+              "cronExpression": "30 23 * * *"
+            }
+          ]
+        }
+      },
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Format decision logic with same-day deduplication guard\n// IST timezone check prevents re-running within the same day\nconst todayIST = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });\nconst lastRunDate = $getWorkflowStaticData('global').lastRunDate;\n\n// If already ran today, skip entirely\nif (lastRunDate === todayIST) {\n  return [{ json: { skipped: true, reason: 'Already ran today', date: todayIST, selectedFormat: null } }];\n}\n\n// Run the existing format-scoring logic\nconst formatStats = $input.first().json;\n\n// Default selection - prioritize formats with hits and good performance\nlet selectedFormat = null;\nlet bestScore = -Infinity;\n\n// Check each channel's formats\nfor (const [channel, formats] of Object.entries(formatStats)) {\n  for (const [formatName, stats] of Object.entries(formats)) {\n    // Score based on post count and performance\n    const score = (stats.hitsThisCycle || 0) * 10 + (stats.avgPerformance || 0);\n    if (score > bestScore) {\n      bestScore = score;\n      selectedFormat = {\n        channel,\n        format: formatName,\n        stats: {...stats}\n      };\n    }\n  }\n}\n\n// If no format has hits, fall back to highest avgPerformance\nif (!selectedFormat) {\n  for (const [channel, formats] of Object.entries(formatStats)) {\n    for (const [formatName, stats] of Object.entries(formats)) {\n      const score = stats.avgPerformance || 0;\n      if (score > bestScore) {\n        bestScore = score;\n        selectedFormat = {\n          channel,\n          format: formatName,\n          stats: {...stats}\n        };\n      }\n    }\n  }\n}\n\n// Update last run date to today IST\n$getWorkflowStaticData('global').lastRunDate = todayIST;\n\nreturn [{ json: { selectedFormat, formatStats } }];"
+      },
+      "name": "Analyze Format Stats",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        250,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.selectedFormat}}",
+              "operation": "object"
+            }
+          ]
+        },
+        "combinator": "and"
+      },
+      "name": "Has Format Selection",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        250,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "texts": {
+          "item": [
+            {
+              "mode": "string",
+              "value": "Format selected: {{$json.selectedFormat.channel}} - {{$json.selectedFormat.format}}\n\nSelected Format Stats:\n- Post Count: {{$json.selectedFormat.stats.postCount}}\n- Avg Performance: {{$json.selectedFormat.stats.avgPerformance}}\n- Hits This Cycle: {{$json.selectedFormat.stats.hitsThisCycle}}\n- Total Posts: {{$json.selectedFormat.stats.totalPosts}}\n- Cooldown Days Remaining: {{$json.selectedFormat.stats.cooldownDaysRemaining}}\n- Streak Lock Days Remaining: {{$json.selectedFormat.stats.streakLockDaysRemaining}}"
+            }
+          ]
+        }
+      },
+      "name": "Output Selected Format",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        250,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        " texts": {
+          "item": [
+            {
+              "mode": "string",
+              "value": "No formats available for selection.\n\nFormat Stats Summary:\n{{$json.formatStats | json }}\n"
+            }
+          ]
+        }
+      },
+      "name": "No Format Available",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        250,
+        950
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Log analytics and closed-loop feedback for format selection\n// Accepts optional post-publish R2 metrics and outputs status/remakeHooks/lesson\n// HTTP Request placeholder for R2 metrics webhook handoff - disabled by default\nconst json = $input.first().json || {};\nconst selectedFormat = json.selectedFormat || {};\nconst formatStats = json.formatStats || {};\n\n// Metrics from previous publish (optional, from R2 or earlier workflow step)\n// TODO: Enable HTTP Request node below and wire these metrics to R2 webhook endpoint\n// const views = json.views || 0;\n// const shares = json.shares || 0;\n// const saves = json.saves || 0;\n// const baseline = json.baseline || 1;\n\n// Calculate performance ratio (using placeholder values when webhook not connected)\nconst views = json.views || 0;\nconst shares = json.shares || 0;\nconst saves = json.saves || 0;\nconst baseline = json.baseline || 1;\n\nconst performanceRatio = (views + shares + saves) / (baseline * 3 || 1);\nlet status = 'neutral';\nlet remakeHooks = [];\nlet lesson = '';\n\nif (performanceRatio >= 1.5) {\n  status = 'hit';\n  remakeHooks = [\n    'Hook: Lead with the unexpected benefit first',\n    'Hook: Start with a provocative question about the format',\n    'Hook: Use a bold claim reversed from expected outcome'\n  ];\n  lesson = `Topic: Double down on ${selectedFormat?.format || 'this format'} - it resonated with audience`;\n} else if (performanceRatio <= 0.6) {\n  status = 'flop';\n  lesson = `Topic: Avoid or rework ${selectedFormat?.format || 'this format'} - underperformed vs baseline`;\n} else {\n  status = 'neutral';\n  lesson = `Topic: Test variations of ${selectedFormat?.format || 'this format'} - moderate performance, optimize hooks`;\n}\n\nreturn [\n  { json: {\n    status,\n    remakeHooks,\n    lesson,\n    performanceRatio: performanceRatio.toFixed(2),\n    views,\n    shares,\n    saves,\n    baseline\n  } }\n];"
+      },
+      "name": "Log Analytics & Loop",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        250,
+        1100
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Analyze Format Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Format Stats": {
+      "main": [
+        [
+          {
+            "node": "Has Format Selection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Format Selection": {
+      "main": [
+        [
+          {
+            "node": "Output Selected Format",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Format Available",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Output Selected Format": {
+      "main": [
+        [
+          {
+            "node": "Log Analytics & Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

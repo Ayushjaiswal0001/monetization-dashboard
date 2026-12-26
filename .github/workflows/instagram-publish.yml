@@ -27,6 +27,7 @@ jobs:
       - name: Publish Reel through the authenticated API
         env:
           INSTAGRAM_PUBLISH_API_KEY: ${{ secrets.INSTAGRAM_PUBLISH_API_KEY }}
+          VERCEL_PROD_URL: ${{ vars.VERCEL_PROD_URL || 'https://monetization-dashboard-rho.vercel.app' }}
           VIDEO_URL: ${{ inputs.video_url }}
           CAPTION: ${{ inputs.caption }}
           CREATION_ID: ${{ inputs.creation_id }}
@@ -52,7 +53,7 @@ jobs:
               --header "Authorization: Bearer ${INSTAGRAM_PUBLISH_API_KEY}" \
               --header 'Content-Type: application/json' \
               --data "$payload" \
-              https://monetization-dashboard-z6ac.vercel.app/api/instagram-publish)"
+              ${VERCEL_PROD_URL%/}/api/instagram-publish)"
             http_code="${response##*$'\n'}"
             body="${response%$'\n'*}"
             printf '%s\n' "$body"

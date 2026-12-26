@@ -39,7 +39,10 @@ interface ScheduledContent {
   mediaUrl?: string;
   caption?: string;
   lastError?: string;
+  publishAttempts?: number;
+  claimedAt?: string;
   publishedAt?: string;
+  publishedMediaId?: string;
   createdAt?: string;
 }
 
@@ -59,7 +62,10 @@ function toSchedule(row: ContentScheduleRow, includePrivateFields: boolean): Sch
     scheduledAt: row.scheduled_at?.toISOString(),
     ...(includePrivateFields ? { mediaUrl: row.media_url || undefined, caption: row.caption || undefined } : {}),
     lastError: row.last_error || undefined,
+    publishAttempts: row.publish_attempts ?? 0,
+    claimedAt: row.claimed_at?.toISOString(),
     publishedAt: row.published_at?.toISOString(),
+    publishedMediaId: row.published_media_id || undefined,
     createdAt: row.created_at.toISOString()
   };
 }
@@ -218,6 +224,69 @@ async function handlePut(req: NextApiRequest, res: NextApiResponse) {
 
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const updates: Partial<ContentScheduleRow> = {};
+
+  const rawAction = typeof req.query.action === 'string' ? req.query.action : body.action;
+  const action = typeof rawAction === 'string' ? rawAction.trim().toLowerCase() : '';
+
+  if (action === 'retry' || action === 'publish_now') {
+    const existing = (await listContentSchedules({ id }))[0];
+    if (!existing) return res.status(404).json({ error: 'Schedule not found' });
+
+    if (action === 'retry') {
+      const claimedAtMs = existing.claimed_at ? new Date(existing.claimed_at).getTime() : null;
+      const staleProcessing = existing.status === 'processing' &&
+        claimedAtMs !== null && Number.isFinite(claimedAtMs) &&
+        Date.now() - claimedAtMs > 15 * 60 * 1000;
+      if (existing.status !== 'failed' && !staleProcessing) {
+        return res.status(409).json({
+          error: existing.status === 'processing'
+            ? 'This schedule is still being processed. Retry is allowed after 15 minutes of no activity.'
+            : 'Only failed or stale processing schedules can be retried.'
+        });
+      }
+      const retryUpdate: Partial<ContentScheduleRow> = {
+        status: 'scheduled',
+        claimed_at: null,
+        last_error: null,
+        publish_attempts: 0
+      };
+      // A container that Meta rejected or expired must be recreated on retry.
+      // A container that is merely being polled is kept so polling resumes.
+      if (/Meta container status:\s*(ERROR|EXPIRED)/i.test(existing.last_error || '')) {
+        retryUpdate.meta_container_id = null;
+      }
+      const result = await updateContentSchedule(id, retryUpdate, ['failed', 'processing']);
+      if (!result) {
+        return res.status(409).json({ error: 'This schedule changed state before the retry was applied. Refresh and try again.' });
+      }
+      return res.status(200).json({ success: true, data: toSchedule(result, true) });
+    }
+
+    // action === 'publish_now'
+    if (!['pending', 'scheduled', 'failed'].includes(existing.status)) {
+      return res.status(409).json({ error: 'Only pending, scheduled, or failed schedules can be published now.' });
+    }
+    if (!existing.media_url || !existing.caption) {
+      return res.status(400).json({ error: 'Publishing now requires a public mediaUrl and a caption.' });
+    }
+    const now = new Date();
+    const derived = utcDayAndTime(now);
+    const publishUpdate: Partial<ContentScheduleRow> = {
+      status: 'scheduled',
+      scheduled_at: now,
+      day: derived.day,
+      time: derived.time,
+      claimed_at: null,
+      last_error: null,
+      publish_attempts: 0,
+      meta_container_id: null
+    };
+    const result = await updateContentSchedule(id, publishUpdate, ['pending', 'scheduled', 'failed']);
+    if (!result) {
+      return res.status(409).json({ error: 'This schedule changed state before it could be rescheduled. Refresh and try again.' });
+    }
+    return res.status(200).json({ success: true, data: toSchedule(result, true) });
+  }
 
   if (body.status !== undefined) {
     if (!['pending', 'scheduled', 'failed'].includes(body.status)) {

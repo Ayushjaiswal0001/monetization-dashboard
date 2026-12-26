@@ -6,6 +6,7 @@
 
 import { NextApiRequest, NextApiResponse } from 'next';
 import { put } from '@vercel/blob';
+import { getR2Config, isPlaceholderConfig, uploadBufferToR2 } from '../../../lib/r2-storage';
 
 export const config = {
   api: {
@@ -36,9 +37,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
 
-  // Check Vercel Blob token
+  const storageProvider = (process.env.STORAGE_PROVIDER || 'blob').toLowerCase();
+  if (storageProvider === 'r2' && isPlaceholderConfig(getR2Config())) {
+    return res.status(503).json({ success: false, error: 'R2 storage is not configured' });
+  }
+
   const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
-  if (!blobToken) {
+  if (storageProvider !== 'r2' && !blobToken) {
     return res.status(503).json({ success: false, error: 'Vercel Blob storage not configured' });
   }
 
@@ -118,6 +123,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     const timestamp = Date.now();
     const randomSuffix = Math.random().toString(36).substring(2, 8);
     const blobFileName = `uploads/${timestamp}-${randomSuffix}-${fileName.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+
+    // Respect STORAGE_PROVIDER=r2 so uploads match the publisher's R2 presign
+    // and cleanup path. Otherwise fall back to Vercel Blob.
+    if (storageProvider === 'r2') {
+      const uploadedToR2 = await uploadBufferToR2(fileBuffer, blobFileName, {
+        contentType: contentTypeHeader || 'video/mp4',
+      });
+      return res.status(200).json({
+        success: true,
+        url: uploadedToR2.url,
+      });
+    }
 
     // Upload to Vercel Blob
     const blob = await put(blobFileName, fileBuffer, {

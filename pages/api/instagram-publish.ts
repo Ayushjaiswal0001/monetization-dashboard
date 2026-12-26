@@ -1,10 +1,40 @@
 import { timingSafeEqual } from 'crypto';
 import { NextApiRequest, NextApiResponse } from 'next';
+import { getActiveInstagramAccessToken } from '../../lib/instagram-token';
+
+interface GraphError {
+  code?: number | string;
+  message?: string;
+  error_subcode?: number | string;
+  error_user_msg?: string;
+  fbtrace_id?: string;
+}
 
 interface GraphResponse {
   id?: string;
   status_code?: string;
-  error?: { code?: number };
+  error?: GraphError;
+}
+
+interface GraphResult {
+  ok: boolean;
+  status: number;
+  payload: GraphResponse;
+  rawText: string;
+}
+
+/** Builds a single-line, logsafe description of a Meta Graph API response. */
+function formatGraphError(result: GraphResult): string {
+  const error = result.payload.error;
+  const raw = result.rawText.trim().slice(0, 500);
+  if (error) {
+    const code = error.code ?? 'unknown';
+    const subcode = error.error_subcode ?? 'none';
+    const message = error.error_user_msg || error.message || raw || 'no message';
+    const trace = error.fbtrace_id ?? 'none';
+    return `HTTP ${result.status} code=${code} subcode=${subcode} msg=${String(message).slice(0, 300)} trace=${trace}`;
+  }
+  return raw ? `HTTP ${result.status} raw=${raw}` : `HTTP ${result.status}`;
 }
 
 function isAuthorized(req: NextApiRequest): boolean {
@@ -25,7 +55,7 @@ async function graphRequest(
   accessToken: string,
   method: 'GET' | 'POST',
   body?: Record<string, string>
-): Promise<{ ok: boolean; status: number; payload: GraphResponse }> {
+): Promise<GraphResult> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8_000);
   try {
@@ -39,8 +69,16 @@ async function graphRequest(
       cache: 'no-store',
       signal: controller.signal
     });
-    const payload = await response.json().catch(() => ({})) as GraphResponse;
-    return { ok: response.ok && !payload.error, status: response.status, payload };
+    const rawText = await response.text().catch(() => '');
+    let payload: GraphResponse = {};
+    if (rawText) {
+      try {
+        payload = JSON.parse(rawText) as GraphResponse;
+      } catch {
+        payload = {};
+      }
+    }
+    return { ok: response.ok && !payload.error, status: response.status, payload, rawText };
   } finally {
     clearTimeout(timeout);
   }
@@ -76,7 +114,7 @@ export default async function instagramPublishHandler(req: NextApiRequest, res: 
   if (!publishKey) return res.status(503).json({ error: 'Instagram publishing is not configured' });
   if (!isAuthorized(req)) return res.status(401).json({ error: 'Unauthorized' });
 
-  const accessToken = process.env.INSTAGRAM_ACCESS_TOKEN;
+  const accessToken = await getActiveInstagramAccessToken();
   const accountId = process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID;
   if (!accessToken || !accountId) {
     return res.status(503).json({ error: 'Instagram account credentials are not configured' });
@@ -124,10 +162,7 @@ export default async function instagramPublishHandler(req: NextApiRequest, res: 
         }
       );
       if (!create.ok || !create.payload.id) {
-        console.warn('Instagram media container creation failed', {
-          httpStatus: create.status,
-          graphErrorCode: create.payload.error?.code ?? null
-        });
+        console.warn('Instagram media container creation failed:', formatGraphError(create));
         return res.status(502).json({ error: 'Instagram could not create the media container' });
       }
       creationId = create.payload.id;
@@ -137,10 +172,7 @@ export default async function instagramPublishHandler(req: NextApiRequest, res: 
     statusUrl.searchParams.set('fields', 'status_code');
     const status = await graphRequest(statusUrl, accessToken, 'GET');
     if (!status.ok || !status.payload.status_code) {
-      console.warn('Instagram media container status check failed', {
-        httpStatus: status.status,
-        graphErrorCode: status.payload.error?.code ?? null
-      });
+      console.warn('Instagram media container status check failed:', formatGraphError(status));
       return res.status(502).json({ error: 'Instagram could not verify media readiness' });
     }
     const statusCode = status.payload.status_code;
@@ -172,10 +204,7 @@ export default async function instagramPublishHandler(req: NextApiRequest, res: 
       { creation_id: creationId }
     );
     if (!publish.ok || !publish.payload.id) {
-      console.warn('Instagram media publish failed', {
-        httpStatus: publish.status,
-        graphErrorCode: publish.payload.error?.code ?? null
-      });
+      console.warn('Instagram media publish failed:', formatGraphError(publish));
       return res.status(502).json({ error: 'Instagram could not publish the media container', creationId });
     }
 

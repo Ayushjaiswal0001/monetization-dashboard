@@ -119,6 +119,41 @@ export async function uploadToR2(
 }
 
 /**
+ * Upload an in-memory buffer to Cloudflare R2.
+ * Used by API routes (for example multipart uploads) that do not have a file path.
+ */
+export async function uploadBufferToR2(
+  buffer: Buffer,
+  key: string,
+  options: {
+    contentType?: string;
+    config?: R2Config;
+    client?: S3Client;
+  } = {}
+): Promise<{ url: string; key: string }> {
+  const config = options.config || getR2Config();
+
+  if (isPlaceholderConfig(config)) {
+    console.log(`[R2 DRY-RUN] Skipping actual upload for ${key} (placeholder credentials detected)`);
+    const mockUrl = `${config.publicBaseUrl.replace(/\/$/, '')}/${key}`;
+    return { url: mockUrl, key };
+  }
+
+  const client = options.client || createR2Client(config);
+
+  await client.send(new PutObjectCommand({
+    Bucket: config.bucketName,
+    Key: key,
+    Body: buffer,
+    ContentType: options.contentType || 'video/mp4',
+  }));
+
+  const url = `${config.publicBaseUrl.replace(/\/$/, '')}/${key}`;
+  console.log(`✓ Uploaded to R2: ${url}`);
+  return { url, key };
+}
+
+/**
  * Delete an object from Cloudflare R2 (post-publish cleanup)
  * In placeholder mode, logs and resolves cleanly.
  */

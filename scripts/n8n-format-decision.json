@@ -1,0 +1,21 @@
+{
+  "channel": "natkhat-toons",
+  "formatId": "chase_twist",
+  "mode": "exploit",
+  "reason": "Score: 0×10 + 1x",
+  "istDate": "2026-12-25",
+  "hitsThisCycle": 0,
+  "avgPerformance": 1,
+  "cooldownDaysRemaining": 0,
+  "streakLockDaysRemaining": 0,
+  "postCount": 0,
+  "status": "hit",
+  "remakeHooks": [
+    "Expanded hook: emphasize the winning angle that resonated - try variation [1]",
+    "Expanded hook: alternative framing for the successful momentum - try variation [2]",
+    "Expanded hook: lean into the emotional element that drove saves - try variation [3]"
+  ],
+  "lesson": "Hit detected: 1.6x baseline performance. Core hook elements resonated strongly. Preserve winning formula.",
+  "confirmationId": "dry-run-a39b01e4",
+  "timestamp": "2026-12-24T15:58:35.169Z"
+}

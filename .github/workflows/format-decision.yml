@@ -1,0 +1,170 @@
+name: Format Decision & Daily Publishing
+
+on:
+  schedule:
+    # Daily cron slots in UTC covering IST backup times (Asia/Kolkata = UTC+5:30)
+    # Slot 1: 5:30 AM UTC = 11:00 AM IST (primary slot)
+    # Slot 2: 5:30 PM UTC = 11:00 PM IST (secondary slot)
+    # Slot 3: 11:30 PM UTC = 5:00 PM IST next day (backup slot)
+    # These cover the full IST day (11 AM - 11 PM IST) with overlapping backup slots
+    - cron: '30 5 * * *'    # 5:30 AM UTC = 11:00 AM IST (primary)
+    - cron: '30 17 * * *'   # 5:30 PM UTC = 11:00 PM IST (secondary)
+    - cron: '0 23 * * *'    # 11:00 PM UTC = 5:00 PM IST next day (backup)
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Channel to process (natkhat-toons | clipnest)
+        required: true
+        default: natkhat-toons
+      format_id:
+        description: Specific format ID to force (optional)
+        required: false
+      dry_run:
+        description: Run decision engine without triggering publish
+        required: false
+        default: 'false'
+      force:
+        description: Force execution even if formats are on cooldown/streak lock
+        required: false
+        default: 'false'
+
+permissions:
+  contents: read
+  # Allow the job to read secrets
+  id-token: write
+
+concurrency:
+  group: format-decision-${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  format-decision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Core environment variables
+      API_BASE_URL: ${{ secrets.API_BASE_URL }}
+      ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+      # R2/Metrics environment (optional - for post-publish status)
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+      R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies (native only)
+        run: |
+          # No npm install needed - zero-PC-dependency script uses only Node.js APIs
+          echo "Using native Node.js APIs only - no external dependencies installed"
+
+      - name: Verify format-decision-engine.mjs
+        run: |
+          if [ ! -f scripts/format-decision-engine.mjs ]; then
+            echo "❌ format-decision-engine.mjs not found!"
+            exit 1
+          fi
+          chmod +x scripts/format-decision-engine.mjs
+          echo "✅ format-decision-engine.mjs verified"
+
+      - name: Run Format Decision Engine
+        id: decision
+        env:
+          NODE_CHANNEL: ${{ inputs.channel }}
+          NODE_DRY_RUN: ${{ inputs.dry_run }}
+          NODE_FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+
+          CHANNEL="${NODE_CHANNEL:-natkhat-toons}"
+          DRY_RUN="${NODE_DRY_RUN:-false}"
+          FORCE="${NODE_FORCE:-false}"
+
+          echo "🔍 Running format decision engine for channel: $CHANNEL"
+          echo "   Dry run: $DRY_RUN"
+          echo "   Force: $FORCE"
+
+          # Execute the decision engine script
+          node scripts/format-decision-engine.mjs --channel "$CHANNEL" --dry-run "$DRY_RUN" --force "$FORCE"
+
+          # Capture the exit code
+          DECISION_EXIT=$?
+
+          echo "🔚 Decision engine exited with code: $DECISION_EXIT"
+
+          # Store exit code for downstream use
+          echo "decision_exit_code=$DECISION_EXIT" >> $GITHUB_OUTPUT
+
+          # If the decision engine succeeded (exit 0), output the format selected
+          if [ "$DECISION_EXIT" -eq 0 ]; then
+            echo "✅ Format decision engine completed successfully"
+          else
+            echo "⚠️ Format decision engine exited with non-zero code"
+            echo "   This is expected for: all-formats-penalized (exit 0) or publish failures (exit 1)"
+          fi
+
+      - name: Post-Decision Processing
+        if: steps.decision.outputs.decision_exit_code == '0'
+        run: |
+          echo "📋 Post-decision processing for successful run"
+
+          # Check if this was a dry run
+          if [ "${{ inputs.dry_run }}" = "true" ] && [ "${{ inputs.force }}" = "false" ]; then
+            echo "🏓 Dry run mode: skipping publish trigger, saving state only"
+            echo "   Use --force flag to actually trigger publishing"
+          else
+            echo "🚀 Proceeding with publish workflow trigger"
+
+            # The decision engine already triggered the publish workflow internally
+            # If it exited 0 with a confirmation ID, the publish was handled
+            # If it exited 1, the loud failure notification was already sent
+
+            # Verify the n8n output was generated
+            if [ -f scripts/n8n-format-decision.json ]; then
+              echo "✅ n8n-format-decision.json generated"
+              cat scripts/n8n-format-decision.json
+            else
+              echo "⚠️ n8n-format-decision.json not found - decision engine may have failed silently"
+            fi
+
+      - name: Failure Notification (if exit code 1)
+        if: steps.decision.outputs.decision_exit_code == '1'
+        run: |
+          echo "🚨 Loud failure detected - sending alert notification"
+
+          # Send webhook/Telegram/email alert (secret-gated)
+          if [ -n "${{ secrets.ALERT_WEBHOOK_URL }}" ]; then
+            curl -X POST -H "Content-Type: application/json" \
+              -d "{\"channel\":\"#alerts\",\"text\":\"🚨 *Format Decision Engine Failure*\\nChannel: *${{ inputs.channel }*}\\nIST Date: *${{ format('YYYY-MM-DD', now, 'Asia/Kolkata') }*}\\nReason: Publish failed - no confirmation ID. Manual review required.\"}" \
+              ${{ secrets.ALERT_WEBHOOK_URL }}
+            echo "📡 Alert webhook notification sent"
+          else
+            echo "⚠️ No ALERT_WEBHOOK_URL configured - manual alert needed"
+            echo "   Set the secret to enable automated failure notifications"
+          fi
+
+      - name: Upload decision artifacts on success
+        if: steps.decision.outputs.decision_exit_code == '0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: format-decision-${{ github.run_number }}
+          path:
+            - scripts/n8n-format-decision.json
+            - state/format-decision-state.json
+          retention-days: 7
+
+      - name: Notify on successful decision
+        if: steps.decision.outputs.decision_exit_code == '0'
+        run: |
+          echo "✅ Format decision pipeline completed successfully"
+          echo "   IST Date: $(date -u +%Y-%m-%d -d '+5.5 hours')"
+          echo "   Selected format and decision logged in n8n-format-decision.json"

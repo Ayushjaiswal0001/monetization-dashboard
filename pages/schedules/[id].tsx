@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { DashboardNav } from '../../components/dashboard-ui';
 import {
   Clock,
@@ -12,12 +13,9 @@ import {
   RefreshCw,
   CheckCircle,
   AlertCircle,
-  Filter,
   Edit,
-  Trash2,
-  Copy,
-  Share2,
-  MoreVertical as MoreVerticalIcon
+  RotateCcw,
+  Send
 } from 'lucide-react';
 
 interface ScheduleItem {
@@ -32,6 +30,14 @@ interface ScheduleItem {
   channel: string;
   viralScore?: number;
   hook?: string;
+  scheduledAt?: string;
+  mediaUrl?: string;
+  caption?: string;
+  lastError?: string;
+  publishAttempts?: number;
+  claimedAt?: string;
+  publishedAt?: string;
+  publishedMediaId?: string;
   createdAt?: string;
 }
 
@@ -53,52 +59,157 @@ const CONTENT_TYPE_LABELS = {
 const STATUS_CONFIG = {
   pending: { label: 'Pending', color: 'bg-slate-500', description: 'Waiting to be scheduled' },
   scheduled: { label: 'Scheduled', color: 'bg-blue-500', description: 'Ready for publication' },
-  processing: { label: 'Publishing', color: 'bg-amber-500', description: 'Meta is processing this Reel' },
+  processing: { label: 'Publishing', color: 'bg-amber-500', description: 'The publisher is processing this item' },
   posted: { label: 'Posted', color: 'bg-green-500', description: 'Successfully published' },
   completed: { label: 'Completed', color: 'bg-emerald-500', description: 'Post was published and completed' },
   failed: { label: 'Failed', color: 'bg-red-500', description: 'Post failed during publishing' }
 };
 
+const EDITABLE_STATUSES = ['pending', 'scheduled', 'failed'];
+const STALE_PROCESSING_MS = 15 * 60 * 1000;
+
+function toLocalDateTimeInput(value?: string): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export default function ScheduleDetailPage() {
-  const [router, setRouter] = useState<{ query: { id: string } }>({ query: { id: '' } });
+  const router = useRouter();
+  const routeId = router.query.id;
+  const scheduleId = Array.isArray(routeId) ? routeId[0] : routeId || '';
+
   const [schedule, setSchedule] = useState<ScheduleItem | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showActions, setShowActions] = useState(false);
+  const [adminKey, setAdminKey] = useState('');
+  const [actionMessage, setActionMessage] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [editDraft, setEditDraft] = useState({ title: '', caption: '', mediaUrl: '', scheduledAt: '' });
 
-  // Get ID from URL
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const pathParts = window.location.pathname.split('/');
-      const id = pathParts[2]; // /schedules/[id]
-      setRouter({ query: { id } });
-      fetchSchedule(id);
+      setAdminKey(window.sessionStorage.getItem('scheduleAdminKey') || '');
     }
   }, []);
 
-  const scheduleId = router.query.id;
-
-  useEffect(() => {
-    if (scheduleId) {
-      fetchSchedule(scheduleId);
-    }
-  }, [scheduleId]);
-
-  async function fetchSchedule(id: string) {
+  const fetchSchedule = useCallback(async (id: string) => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/agent-reach/schedule?id=${id}`);
+      const response = await fetch(`/api/agent-reach/schedule?id=${encodeURIComponent(id)}`, {
+        headers: adminKey ? { Authorization: `Bearer ${adminKey}` } : undefined
+      });
       const data = await response.json();
-      setSchedule(data.data || data);
+      const record = data.data || data;
+      setSchedule(record);
     } catch (error) {
       console.error('Failed to fetch schedule:', error);
     } finally {
       setLoading(false);
     }
+  }, [adminKey]);
+
+  useEffect(() => {
+    if (router.isReady && scheduleId) {
+      void fetchSchedule(scheduleId);
+    }
+  }, [router.isReady, scheduleId, fetchSchedule]);
+
+  function startEditing() {
+    if (!schedule) return;
+    setActionError('');
+    setActionMessage('');
+    setEditDraft({
+      title: schedule.title || '',
+      caption: schedule.caption || '',
+      mediaUrl: schedule.mediaUrl || '',
+      scheduledAt: toLocalDateTimeInput(schedule.scheduledAt)
+    });
+    setEditing(true);
   }
 
-  const getStatusColor = (status: string) => STATUS_CONFIG[status as keyof typeof STATUS_CONFIG]?.color || 'bg-slate-500';
-  const getStatusLabel = (status: string) => STATUS_CONFIG[status as keyof typeof STATUS_CONFIG]?.label || 'Unknown';
-  const getStatusDescription = (status: string) => STATUS_CONFIG[status as keyof typeof STATUS_CONFIG]?.description || '';
+  async function runOperatorAction(action: 'retry' | 'publish_now') {
+    if (!schedule) return;
+    if (!adminKey) {
+      setActionError('Enter the schedule admin key on the Schedules page first.');
+      return;
+    }
+    setBusyAction(action);
+    setActionError('');
+    setActionMessage('');
+    try {
+      const response = await fetch(
+        `/api/agent-reach/schedule/${encodeURIComponent(schedule.id)}?action=${action}`,
+        {
+          method: 'PUT',
+          headers: {
+            Authorization: `Bearer ${adminKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({})
+        }
+      );
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || 'Action failed.');
+      setSchedule(result.data);
+      setActionMessage(
+        action === 'retry'
+          ? 'Retry queued. The next publisher run will pick this item up.'
+          : 'Publish Now applied. The next publisher run will pick this item up.'
+      );
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Action failed.');
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function saveEdits(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!schedule) return;
+    if (!adminKey) {
+      setActionError('Enter the schedule admin key on the Schedules page first.');
+      return;
+    }
+    const payload: Record<string, string> = {};
+    if (editDraft.title !== (schedule.title || '')) payload.title = editDraft.title;
+    if (editDraft.caption && editDraft.caption !== (schedule.caption || '')) payload.caption = editDraft.caption;
+    if (editDraft.mediaUrl && editDraft.mediaUrl !== (schedule.mediaUrl || '')) payload.mediaUrl = editDraft.mediaUrl;
+    if (editDraft.scheduledAt) {
+      const nextScheduledAt = new Date(editDraft.scheduledAt).toISOString();
+      if (nextScheduledAt !== schedule.scheduledAt) payload.scheduledAt = nextScheduledAt;
+    }
+    if (Object.keys(payload).length === 0) {
+      setActionError('No changes to save.');
+      return;
+    }
+
+    setBusyAction('edit');
+    setActionError('');
+    setActionMessage('');
+    try {
+      const response = await fetch(`/api/agent-reach/schedule/${encodeURIComponent(schedule.id)}`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${adminKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || 'Could not save changes.');
+      setSchedule(result.data);
+      setEditing(false);
+      setActionMessage('Schedule updated.');
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not save changes.');
+    } finally {
+      setBusyAction(null);
+    }
+  }
 
   if (loading) {
     return (
@@ -129,6 +240,14 @@ export default function ScheduleDetailPage() {
   const platformConfig = PLATFORM_CONFIGS[schedule.platform];
   const statusConfig = STATUS_CONFIG[schedule.status];
 
+  const claimedAtMs = schedule.claimedAt ? new Date(schedule.claimedAt).getTime() : null;
+  const isStaleProcessing = schedule.status === 'processing' &&
+    claimedAtMs !== null && Number.isFinite(claimedAtMs) &&
+    Date.now() - claimedAtMs > STALE_PROCESSING_MS;
+  const canRetry = schedule.status === 'failed' || isStaleProcessing;
+  const canPublishNow = ['pending', 'scheduled', 'failed'].includes(schedule.status);
+  const canEdit = EDITABLE_STATUSES.includes(schedule.status);
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
       {/* Header */}
@@ -150,47 +269,24 @@ export default function ScheduleDetailPage() {
               <span className={`px-3 py-1 text-xs font-medium rounded-full text-white ${statusConfig.color}`}>
                 {statusConfig.label}
               </span>
-              <button
-                type="button"
-                aria-expanded={showActions}
-                onClick={() => setShowActions(!showActions)}
-                className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700"
-              >
-                <MoreVerticalIcon className="w-4 h-4 text-slate-600" />
-              </button>
             </div>
           </div>
         </div>
       </header>
       <DashboardNav active="/schedules" />
 
-      {/* Actions Menu */}
-      {showActions && (
-        <div className="fixed right-4 top-16 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg z-50 p-2">
-          {[
-            { icon: Edit, label: 'Edit Schedule', action: 'edit' },
-            { icon: Copy, label: 'Duplicate', action: 'duplicate' },
-            { icon: Share2, label: 'Share', action: 'share' },
-            { icon: Trash2, label: 'Delete', action: 'delete', warning: true }
-          ].map(item => (
-            <button
-              type="button"
-              key={item.action}
-              className={`w-full flex items-center gap-2 px-3 py-2 text-sm rounded transition-colors ${
-                item.warning
-                  ? 'text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20'
-                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
-              }`}
-            >
-              <item.icon className="w-4 h-4" />
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
-
       {/* Main Content */}
       <div className="max-w-7xl mx-auto px-4 py-6">
+        {actionError && (
+          <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+            {actionError}
+          </div>
+        )}
+        {actionMessage && (
+          <div role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+            {actionMessage}
+          </div>
+        )}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Schedule Details */}
           <div className="lg:col-span-2 space-y-6">
@@ -203,7 +299,7 @@ export default function ScheduleDetailPage() {
                 <DetailItem
                   label="Platform"
                   value={schedule.platform}
-                  icon={<PlatformIcon className="w-4 h-4" style={{ color: PLATFORM_CONFIGS[schedule.platform].color }} />}
+                  icon={<PlatformIcon className="w-4 h-4" style={{ color: platformConfig.color }} />}
                   badgeColor={platformConfig.bg}
                 />
                 <DetailItem
@@ -216,7 +312,7 @@ export default function ScheduleDetailPage() {
                 />
                 <DetailItem
                   label="Scheduled Time"
-                  value={`${schedule.day}, ${schedule.time}`}
+                  value={schedule.scheduledAt ? new Date(schedule.scheduledAt).toLocaleString() : `${schedule.day}, ${schedule.time}`}
                   icon={<Clock className="w-4 h-4 text-slate-500" />}
                 />
                 {schedule.viralScore && (
@@ -239,16 +335,93 @@ export default function ScheduleDetailPage() {
                 <AlertCircle className="w-5 h-5 text-blue-500" />
                 Status Information
               </h2>
-              <div className="rounded-lg p-4 bg-slate-50 dark:bg-slate-900">
-                <p className="text-slate-600 dark:text-slate-400 mb-2">{statusConfig.description}</p>
-                <div className="flex items-center gap-2">
-                  <span className={`w-2 h-2 rounded-full ${statusConfig.color}`} />
-                  <span className="text-slate-700 dark:text-slate-300 text-sm">
-                    Updated: {schedule.createdAt ? new Date(schedule.createdAt).toLocaleString() : 'Unknown'}
-                  </span>
-                </div>
+              <div className="rounded-lg p-4 bg-slate-50 dark:bg-slate-900 space-y-3">
+                <p className="text-slate-600 dark:text-slate-400">{statusConfig.description}</p>
+                {schedule.lastError && (
+                  <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700 break-words dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+                    <span className="font-medium">Last error: </span>
+                    {schedule.lastError}
+                  </div>
+                )}
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">Publish attempts</dt>
+                    <dd className="font-medium text-slate-900 dark:text-slate-100">{schedule.publishAttempts ?? 0}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">Claimed at</dt>
+                    <dd className="font-medium text-slate-900 dark:text-slate-100">
+                      {schedule.claimedAt ? new Date(schedule.claimedAt).toLocaleString() : '—'}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">Published at</dt>
+                    <dd className="font-medium text-slate-900 dark:text-slate-100">
+                      {schedule.publishedAt ? new Date(schedule.publishedAt).toLocaleString() : 'Not yet'}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">Published media ID</dt>
+                    <dd className="font-medium text-slate-900 dark:text-slate-100 break-all">
+                      {schedule.publishedMediaId || '—'}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">Created</dt>
+                    <dd className="font-medium text-slate-900 dark:text-slate-100">
+                      {schedule.createdAt ? new Date(schedule.createdAt).toLocaleString() : 'Unknown'}
+                    </dd>
+                  </div>
+                </dl>
               </div>
             </div>
+
+            {editing && (
+              <form onSubmit={saveEdits} className="bg-white dark:bg-slate-800 rounded-lg p-6 border border-slate-200 dark:border-slate-700 space-y-4">
+                <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Edit Schedule</h2>
+                <label className="block text-sm text-slate-700 dark:text-slate-300">Title
+                  <input
+                    value={editDraft.title}
+                    onChange={event => setEditDraft({ ...editDraft, title: event.target.value })}
+                    className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900"
+                    maxLength={200}
+                  />
+                </label>
+                <label className="block text-sm text-slate-700 dark:text-slate-300">Public HTTPS video URL
+                  <input
+                    value={editDraft.mediaUrl}
+                    onChange={event => setEditDraft({ ...editDraft, mediaUrl: event.target.value })}
+                    className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900"
+                    placeholder="https://cdn.example.com/video.mp4"
+                  />
+                </label>
+                <label className="block text-sm text-slate-700 dark:text-slate-300">Caption
+                  <textarea
+                    value={editDraft.caption}
+                    onChange={event => setEditDraft({ ...editDraft, caption: event.target.value })}
+                    className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900"
+                    rows={4}
+                    maxLength={2200}
+                  />
+                </label>
+                <label className="block text-sm text-slate-700 dark:text-slate-300">Publish time (browser timezone)
+                  <input
+                    type="datetime-local"
+                    value={editDraft.scheduledAt}
+                    onChange={event => setEditDraft({ ...editDraft, scheduledAt: event.target.value })}
+                    className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900"
+                  />
+                </label>
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={() => setEditing(false)} className="px-4 py-2 rounded-lg border border-slate-300 text-sm text-slate-700 dark:border-slate-600 dark:text-slate-300">
+                    Cancel
+                  </button>
+                  <button type="submit" disabled={busyAction === 'edit'} className="px-4 py-2 rounded-lg bg-blue-600 text-sm text-white disabled:opacity-60">
+                    {busyAction === 'edit' ? 'Saving…' : 'Save changes'}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
 
           {/* Actions Panel */}
@@ -259,31 +432,63 @@ export default function ScheduleDetailPage() {
                 Actions
               </h2>
               <div className="space-y-3">
-                <button type="button"
-                  disabled={schedule.status === 'scheduled'}
+                <button
+                  type="button"
+                  onClick={() => void runOperatorAction('retry')}
+                  disabled={!canRetry || Boolean(busyAction)}
+                  title={canRetry
+                    ? 'Return this item to the queue so the publisher tries again'
+                    : 'Retry is available for failed items or items stuck in Publishing for over 15 minutes'}
                   className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <CheckCircle className="w-4 h-4" />
-                  Mark as Posted
+                  <RotateCcw className="w-4 h-4" />
+                  {busyAction === 'retry' ? 'Queuing retry…' : 'Retry / Republish'}
                 </button>
-                <button type="button" className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600">
+                <button
+                  type="button"
+                  onClick={() => void runOperatorAction('publish_now')}
+                  disabled={!canPublishNow || Boolean(busyAction)}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Send className="w-4 h-4" />
+                  {busyAction === 'publish_now' ? 'Scheduling…' : 'Publish Now'}
+                </button>
+                <button
+                  type="button"
+                  onClick={startEditing}
+                  disabled={!canEdit}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
                   <Edit className="w-4 h-4" />
                   Edit Schedule
                 </button>
-                <button type="button" className="w-full flex items-center justify-center gap-2 px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700">
+                <button
+                  type="button"
+                  onClick={() => void fetchSchedule(schedule.id)}
+                  disabled={loading}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700"
+                >
                   <RefreshCw className="w-4 h-4" />
                   Refresh Status
                 </button>
+                {!adminKey && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Operator actions need the schedule admin key. Set it on the Schedules page.
+                  </p>
+                )}
               </div>
             </div>
 
             <div className="bg-white dark:bg-slate-800 rounded-lg p-6 border border-slate-200 dark:border-slate-700">
-              <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100 mb-4">Quick Stats</h2>
+              <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100 mb-4">Publish Details</h2>
               <div className="grid grid-cols-2 gap-4">
-                <StatCard title="Success Rate" value="92%" change="+2.1%" />
-                <StatCard title="Avg Engagement" value="4.2%" change="+0.3%" />
-                <StatCard title="Views" value="12.5K" change="+15%" />
-                <StatCard title="Shares" value="890" change="+8%" />
+                <StatCard title="Attempts" value={String(schedule.publishAttempts ?? 0)} />
+                <StatCard
+                  title="Published"
+                  value={schedule.publishedAt ? new Date(schedule.publishedAt).toLocaleDateString() : 'Not yet'}
+                />
+                <StatCard title="Claimed" value={schedule.claimedAt ? new Date(schedule.claimedAt).toLocaleTimeString() : '—'} />
+                <StatCard title="Media ID" value={schedule.publishedMediaId ? `${schedule.publishedMediaId.slice(0, 12)}…` : '—'} />
               </div>
             </div>
           </div>
@@ -292,7 +497,6 @@ export default function ScheduleDetailPage() {
     </div>
   );
 }
-
 
 function DetailItem({ label, value, icon, badgeColor }: {
   label: string;
@@ -319,15 +523,11 @@ function DetailItem({ label, value, icon, badgeColor }: {
   );
 }
 
-function StatCard({ title, value, change }: { title: string; value: string; change: string }) {
+function StatCard({ title, value }: { title: string; value: string }) {
   return (
     <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-lg">
       <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">{title}</p>
-      <div className="flex items-baseline gap-1">
-        <span className="text-lg font-semibold text-slate-900 dark:text-slate-100">{value}</span>
-        <TrendingUp className="w-3 h-3 text-green-500" />
-        <span className="text-xs text-green-600">{change}</span>
-      </div>
+      <span className="text-base font-semibold text-slate-900 dark:text-slate-100 break-all">{value}</span>
     </div>
   );
 }

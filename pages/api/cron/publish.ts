@@ -1,5 +1,4 @@
 import { NextApiRequest, NextApiResponse } from 'next';
-import { spawnSync } from 'node:child_process';
 import {
   claimDueInstagramReels,
   claimDueYouTubeShorts,
@@ -17,28 +16,80 @@ import { requestPublicMedia } from '../../../lib/safe-media-fetch';
 import { getActiveInstagramAccessToken } from '../../../lib/instagram-token';
 
 // Import R2 storage for post-publish delete and presigned public URLs
-import { deleteFromR2 as deleteFromStorage, resolvePublicR2MediaUrl } from '../../../lib/r2-storage';
+import {
+  deleteFromR2 as deleteFromStorage,
+  getR2Config,
+  isPlaceholderConfig,
+  resolvePublicR2MediaUrl
+} from '../../../lib/r2-storage';
+
+export const config = { maxDuration: 60 };
 
 const MAX_ATTEMPTS = 12;
 
-// ffprobe validation constants
+// Pre-publish validation constants. Duration checks run before upload in the
+// GitHub Actions pipeline; ffprobe is not available in the Vercel runtime.
 const MIN_FILE_SIZE = 100 * 1024; // 100 KB
-const MIN_DURATION = 5; // seconds
+const PRE_PUBLISH_VIDEO_TYPES = ['video/mp4', 'video/quicktime', 'video/webm'];
 
 /**
- * Deletes media from the storage provider after successful publish.
- * Uses the stored mediaUrl to determine the storage key.
+ * Extracts the R2 object key from a stored media URL.
+ * Returns null for non-R2 URLs (for example Vercel Blob) so they are skipped.
+ */
+function extractR2Key(mediaUrl: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(mediaUrl);
+  } catch {
+    return null;
+  }
+
+  const r2Config = getR2Config();
+  if (isPlaceholderConfig(r2Config)) return null;
+
+  const publicBaseHost = (() => {
+    try {
+      return new URL(r2Config.publicBaseUrl).hostname;
+    } catch {
+      return '';
+    }
+  })();
+
+  const isR2Url =
+    url.hostname.endsWith('.r2.dev') ||
+    url.hostname.endsWith('.r2.cloudflarestorage.com') ||
+    (publicBaseHost !== '' && url.hostname === publicBaseHost);
+
+  if (!isR2Url) return null;
+
+  let key = url.pathname.replace(/^\/+/, '');
+  if (
+    url.hostname.endsWith('.r2.cloudflarestorage.com') &&
+    r2Config.bucketName &&
+    key.startsWith(`${r2Config.bucketName}/`)
+  ) {
+    key = key.slice(r2Config.bucketName.length + 1);
+  }
+  if (!key) return null;
+
+  try {
+    return key.split('/').map(segment => decodeURIComponent(segment)).join('/');
+  } catch {
+    return key;
+  }
+}
+
+/**
+ * Deletes media from R2 after a successful publish.
+ * Non-fatal: cleanup failures are logged but never fail the publish.
  */
 async function cleanupMediaAfterPublish(mediaUrl: string | null): Promise<void> {
   if (!mediaUrl) return;
 
   try {
-    // Extract the filename from the URL
-    const url = new URL(mediaUrl);
-    const key = url.pathname.split('/').pop();
-    if (key) {
-      await deleteFromStorage(key);
-    }
+    const key = extractR2Key(mediaUrl);
+    if (!key) return;
+    await deleteFromStorage(key);
   } catch (error) {
     console.warn('Media cleanup failed (non-fatal):', error instanceof Error ? error.message : 'unknown error');
   }
@@ -51,18 +102,32 @@ const YOUTUBE_CHANNEL_MAP: Record<string, { channelId: string; tokenEnvName: str
   NATKHAAT_TOONS: { channelId: 'UC4OCY0qDwQqFnSCZw12sKxA', tokenEnvName: 'YOUTUBE_REFRESH_TOKEN_NATKHAAT_TOONS' }
 };
 
+// Normalized aliases (uppercase, non-alphanumeric characters removed) so
+// channel names such as "NatkhatToons-n5" and "nexusnode012" resolve.
 const YOUTUBE_CHANNEL_ALIASES: Record<string, keyof typeof YOUTUBE_CHANNEL_MAP> = {
   NEXUSNODE: 'NEXUSNODE',
-  ACADEMIC_BIOHACKER: 'ACADEMIC_BIOHACKER',
-  NATKHAAT_TOONS: 'NATKHAAT_TOONS',
-  NATKHAT_TOONS: 'NATKHAAT_TOONS'
+  NEXUSNODE012: 'NEXUSNODE',
+  ACADEMICBIOHACKER: 'ACADEMIC_BIOHACKER',
+  NATKHATTOONSN5: 'NATKHAAT_TOONS',
+  NATKHAATTOONS: 'NATKHAAT_TOONS',
+  NATKHATTOONS: 'NATKHAAT_TOONS'
 };
+
+// Instagram-only channel names. They intentionally have no YouTube token;
+// listing them keeps name matching case-insensitive and avoids false failures
+// on the Instagram path.
+const INSTAGRAM_ONLY_CHANNELS = new Set(['CLIPNEST7876']);
+
+function normalizeChannelKey(channel: string): string {
+  return channel.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
 
 function resolveYouTubeChannel(channel?: string | null): { channelId: string; tokenEnvName: string } | undefined {
   if (!channel) return undefined;
   const trimmed = channel.trim();
   if (YOUTUBE_CHANNEL_MAP[trimmed]) return YOUTUBE_CHANNEL_MAP[trimmed];
-  const normalized = trimmed.toUpperCase().replace(/-/g, '_');
+  const normalized = normalizeChannelKey(trimmed);
+  if (INSTAGRAM_ONLY_CHANNELS.has(normalized)) return undefined;
   const aliasedKey = YOUTUBE_CHANNEL_ALIASES[normalized];
   if (aliasedKey && YOUTUBE_CHANNEL_MAP[aliasedKey]) return YOUTUBE_CHANNEL_MAP[aliasedKey];
   return Object.values(YOUTUBE_CHANNEL_MAP).find(cfg => cfg.channelId === trimmed);
@@ -77,15 +142,30 @@ function getYouTubeOAuthConfig(): { clientId?: string; clientSecret?: string } {
   };
 }
 
+interface GraphError {
+  code?: number | string;
+  message?: string;
+  error_subcode?: number | string;
+  error_user_msg?: string;
+  fbtrace_id?: string;
+}
+
 interface GraphResponse {
   id?: string;
   status_code?: string;
-  error?: { code?: number };
+  error?: GraphError;
+}
+
+interface GraphResult {
+  ok: boolean;
+  status: number;
+  payload: GraphResponse;
+  rawText: string;
 }
 
 interface JobResult {
   id: string;
-  status: 'posted' | 'processing' | 'failed';
+  status: 'posted' | 'scheduled' | 'processing' | 'failed';
   reason?: string;
   retryable?: boolean;
 }
@@ -94,12 +174,26 @@ function graphUrl(host: string, version: string, path: string): URL {
   return new URL(`/${version}/${path}`, `https://${host}`);
 }
 
+/** Builds a single-line, logsafe description of a Meta Graph API response. */
+function formatGraphError(result: GraphResult): string {
+  const error = result.payload.error;
+  const raw = result.rawText.trim().slice(0, 500);
+  if (error) {
+    const code = error.code ?? 'unknown';
+    const subcode = error.error_subcode ?? 'none';
+    const message = error.error_user_msg || error.message || raw || 'no message';
+    const trace = error.fbtrace_id ?? 'none';
+    return `HTTP ${result.status} code=${code} subcode=${subcode} msg=${String(message).slice(0, 300)} trace=${trace}`;
+  }
+  return raw ? `HTTP ${result.status} raw=${raw}` : `HTTP ${result.status}`;
+}
+
 async function graphRequest(
   url: URL,
   accessToken: string,
   method: 'GET' | 'POST',
   body?: Record<string, string>
-): Promise<{ ok: boolean; status: number; payload: GraphResponse }> {
+): Promise<GraphResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12_000);
   try {
@@ -113,8 +207,16 @@ async function graphRequest(
       cache: 'no-store',
       signal: controller.signal
     });
-    const payload = await response.json().catch(() => ({})) as GraphResponse;
-    return { ok: response.ok && !payload.error, status: response.status, payload };
+    const rawText = await response.text().catch(() => '');
+    let payload: GraphResponse = {};
+    if (rawText) {
+      try {
+        payload = JSON.parse(rawText) as GraphResponse;
+      } catch {
+        payload = {};
+      }
+    }
+    return { ok: response.ok && !payload.error, status: response.status, payload, rawText };
   } finally {
     clearTimeout(timer);
   }
@@ -149,10 +251,14 @@ function hasYouTubeConfig(row: ContentScheduleRow): boolean {
 }
 
 /**
- * Pre-publish media validation gate using ffprobe checks.
- * Validates that media is accessible, meets size, duration, and stream requirements.
+ * Pre-publish media validation gate.
+ * Uses a lightweight 1-byte ranged GET so presigned R2 URLs work.
+ * Transient HTTP/network failures are marked retryable; only clear content
+ * problems are quarantined.
  */
-async function validateMediaPrePublish(mediaUrl: string | null): Promise<{ valid: boolean; reason?: string }> {
+async function validateMediaPrePublish(
+  mediaUrl: string | null
+): Promise<{ valid: boolean; reason?: string; retryable?: boolean }> {
   if (!mediaUrl) {
     return { valid: false, reason: 'missing_media_url' };
   }
@@ -162,7 +268,6 @@ async function validateMediaPrePublish(mediaUrl: string | null): Promise<{ valid
     return { valid: false, reason: `invalid_media_url_${urlCheck.reason}` };
   }
 
-  // Pre-publish lightweight validation: use 1-byte GET range so GET-presigned R2 URLs succeed
   try {
     const response = await fetch(mediaUrl, {
       method: 'GET',
@@ -170,7 +275,9 @@ async function validateMediaPrePublish(mediaUrl: string | null): Promise<{ valid
       signal: AbortSignal.timeout(10_000)
     });
     if (!response.ok) {
-      return { valid: false, reason: `media_url_unreachable_http_${response.status}` };
+      const status = response.status;
+      const retryable = status === 408 || status === 425 || status === 429 || status >= 500;
+      return { valid: false, reason: `media_url_unreachable_http_${status}`, retryable };
     }
 
     const contentRange = response.headers.get('content-range');
@@ -181,11 +288,14 @@ async function validateMediaPrePublish(mediaUrl: string | null): Promise<{ valid
     }
 
     const contentType = response.headers.get('content-type');
-    if (contentType && !contentType.includes('video/mp4')) {
-      return { valid: false, reason: 'media_invalid_content_type' };
+    if (contentType) {
+      const normalizedType = contentType.split(';')[0].trim().toLowerCase();
+      if (!PRE_PUBLISH_VIDEO_TYPES.includes(normalizedType)) {
+        return { valid: false, reason: 'media_invalid_content_type' };
+      }
     }
-  } catch (error) {
-    return { valid: false, reason: 'media_validation_network_error' };
+  } catch {
+    return { valid: false, reason: 'media_validation_network_error', retryable: true };
   }
 
   return { valid: true };
@@ -216,11 +326,17 @@ async function failPermanent(row: ContentScheduleRow, message: string, reason: s
   return { id: row.id, status: 'failed', reason, retryable: false };
 }
 
-async function retryOrFail(row: ContentScheduleRow, message: string): Promise<'processing' | 'failed'> {
-  const status = row.publish_attempts >= MAX_ATTEMPTS ? 'failed' : 'processing';
+/**
+ * Returns a retryable failure to 'scheduled' with no lease so the next cron
+ * run can claim it again. Marks 'failed' once the attempt budget is spent.
+ * Never transitions back to 'processing': that state is only for waiting on
+ * Meta's asynchronous container processing.
+ */
+async function retryOrFail(row: ContentScheduleRow, message: string): Promise<'scheduled' | 'failed'> {
+  const status = row.publish_attempts >= MAX_ATTEMPTS ? 'failed' : 'scheduled';
   await updateContentSchedule(row.id, {
     status,
-    claimed_at: status === 'failed' ? null : new Date(),
+    claimed_at: null,
     last_error: message.slice(0, 500)
   });
   return status;
@@ -245,7 +361,7 @@ async function processJob(
         }
       );
       if (!created.ok || !created.payload.id) {
-        const nextStatus = await retryOrFail(row, `Meta media container failed (HTTP ${created.status}, code ${created.payload.error?.code ?? 'unknown'}).`);
+        const nextStatus = await retryOrFail(row, `Meta media container failed (${formatGraphError(created)}).`);
         return { id: row.id, status: nextStatus, reason: 'container_creation_failed' };
       }
       containerId = created.payload.id;
@@ -262,7 +378,7 @@ async function processJob(
     statusUrl.searchParams.set('fields', 'status_code');
     const status = await graphRequest(statusUrl, options.accessToken, 'GET');
     if (!status.ok || !status.payload.status_code) {
-      const nextStatus = await retryOrFail(row, `Meta container status failed (HTTP ${status.status}, code ${status.payload.error?.code ?? 'unknown'}).`);
+      const nextStatus = await retryOrFail(row, `Meta container status failed (${formatGraphError(status)}).`);
       return { id: row.id, status: nextStatus, reason: 'container_status_failed' };
     }
 
@@ -293,7 +409,7 @@ async function processJob(
       return { id: row.id, status: 'processing', reason: 'meta_processing' };
     }
     if (status.payload.status_code !== 'FINISHED') {
-      const nextStatus = await retryOrFail(row, 'Meta returned an unknown container state.');
+      const nextStatus = await retryOrFail(row, `Meta returned an unknown container state: ${status.payload.status_code}.`);
       return { id: row.id, status: nextStatus, reason: 'unknown_container_state' };
     }
 
@@ -304,7 +420,7 @@ async function processJob(
       { creation_id: containerId }
     );
     if (!published.ok || !published.payload.id) {
-      const nextStatus = await retryOrFail(row, `Meta publish failed (HTTP ${published.status}, code ${published.payload.error?.code ?? 'unknown'}).`);
+      const nextStatus = await retryOrFail(row, `Meta publish failed (${formatGraphError(published)}).`);
       return { id: row.id, status: nextStatus, reason: 'publish_request_failed' };
     }
 
@@ -315,8 +431,9 @@ async function processJob(
       claimed_at: null,
       last_error: null
     });
-    // Post-publish cleanup: delete local media from storage
-    cleanupMediaAfterPublish(row.media_url);
+    // Post-publish cleanup: delete media from R2 (non-fatal, awaited so the
+    // serverless invocation does not end before the delete completes).
+    await cleanupMediaAfterPublish(row.media_url);
     return { id: row.id, status: 'posted' };
   } catch {
     const nextStatus = await retryOrFail(row, 'Meta request timed out or could not be reached.');
@@ -347,10 +464,15 @@ async function refreshAccessToken(clientId: string, clientSecret: string, refres
   return payload.access_token;
 }
 
-async function verifyAuthorizedChannel(accessToken: string, expectedChannelId: string): Promise<boolean> {
-  // Note: youtube.upload scope alone doesn't grant channels.list access.
-  // The channel verification is best-effort - if scope doesn't allow it, we skip verification
-  // but the upload itself will fail if the token is invalid or unauthorized.
+/**
+ * Best-effort channel check. A 403/scope error or network error skips the
+ * check (the upload call will still validate the token). A successful
+ * channels.list response that does not include the expected channel rejects.
+ */
+async function verifyAuthorizedChannel(
+  accessToken: string,
+  expectedChannelId: string
+): Promise<{ ok: boolean; skipped: boolean; reason?: string }> {
   const url = new URL('https://youtube.googleapis.com/youtube/v3/channels');
   url.searchParams.set('part', 'id');
   url.searchParams.set('mine', 'true');
@@ -360,18 +482,28 @@ async function verifyAuthorizedChannel(accessToken: string, expectedChannelId: s
       signal: AbortSignal.timeout(30_000)
     });
     if (!response.ok) {
-      // Insufficient permission or scope - skip verification since youtube.upload scope doesn't include channel read
-      // The token will be tested during the actual upload operation
-      return true;
+      console.warn(
+        `YouTube channel verification skipped: channels.list returned HTTP ${response.status}; relying on upload scope.`
+      );
+      return { ok: true, skipped: true, reason: `http_${response.status}` };
     }
     const payload = await response.json();
     const channelIds = Array.isArray(payload.items)
       ? payload.items.map((item: any) => item?.id).filter((id: string) => typeof id === 'string')
       : [];
-    return channelIds.includes(expectedChannelId);
-  } catch {
-    // Network or other error - skip verification
-    return true;
+    if (!channelIds.includes(expectedChannelId)) {
+      console.error(
+        `YouTube channel verification failed: token is not authorized for channel ${expectedChannelId}.`
+      );
+      return { ok: false, skipped: false, reason: 'channel_mismatch' };
+    }
+    return { ok: true, skipped: false };
+  } catch (error) {
+    console.warn(
+      'YouTube channel verification skipped after network/parse error:',
+      error instanceof Error ? error.message : 'unknown error'
+    );
+    return { ok: true, skipped: true, reason: 'network_error' };
   }
 }
 
@@ -403,8 +535,8 @@ async function uploadYouTubeShort(
     return { id: row.id, status: nextStatus, reason: 'oauth_refresh_failed' };
   }
 
-  const verified = await verifyAuthorizedChannel(accessToken, channelConfig.channelId);
-  if (!verified) {
+  const verification = await verifyAuthorizedChannel(accessToken, channelConfig.channelId);
+  if (!verification.ok) {
     return failPermanent(row, `The ${channelConfig.tokenEnvName} token is not authorized for channel ${channelConfig.channelId}.`, 'channel_verification_failed');
   }
 
@@ -420,6 +552,10 @@ async function uploadYouTubeShort(
   if (response.statusCode !== 200) {
     const statusCode = response.statusCode || 0;
     response.resume();
+    const retryable = statusCode === 408 || statusCode === 429 || statusCode >= 500;
+    if (!retryable) {
+      return failPermanent(row, `Failed to fetch video from media URL (HTTP ${statusCode}; redirects are not followed).`, 'media_fetch_failed');
+    }
     const nextStatus = await retryOrFail(row, `Failed to fetch video from media URL (HTTP ${statusCode}; redirects are not followed).`);
     return { id: row.id, status: nextStatus, reason: 'media_fetch_failed' };
   }
@@ -519,7 +655,7 @@ async function uploadYouTubeShort(
         'X-Upload-Content-Type': 'video/mp4'
       },
       body: buffer as any,
-      signal: AbortSignal.timeout(300_000)
+      signal: AbortSignal.timeout(50_000)
     });
   } catch {
     const nextStatus = await retryOrFail(row, 'YouTube upload request timed out or could not be reached.');
@@ -545,8 +681,8 @@ async function uploadYouTubeShort(
     last_error: null
   });
 
-  // Post-publish cleanup: delete local media from storage
-  cleanupMediaAfterPublish(row.media_url);
+  // Post-publish cleanup: delete media from R2 (non-fatal, awaited).
+  await cleanupMediaAfterPublish(row.media_url);
 
   return { id: row.id, status: 'posted', reason: 'youtube_short_published' };
 }
@@ -560,7 +696,7 @@ async function processYouTubeShorts(jobs: ContentScheduleRow[]): Promise<JobResu
       await updateContentSchedule(job.id, {
         status: 'failed',
         claimed_at: null,
-        last_error: 'Unknown channel for YouTube Shorts'
+        last_error: `Unknown channel for YouTube Shorts: ${job.channel}`
       });
       results.push({ id: job.id, status: 'failed', reason: 'unknown_channel' });
       continue;
@@ -628,9 +764,14 @@ export default async function publishCronHandler(req: NextApiRequest, res: NextA
         // Pre-publish media validation gate
         const validation = await validateMediaPrePublish(publicMediaUrl);
         if (!validation.valid) {
-          console.error(`Quarantining invalid row: ${job.id}`, validation.reason);
-          await quarantineInvalidRow(job.id, validation.reason);
-          instagramResults.push({ id: job.id, status: 'failed', reason: validation.reason });
+          if (validation.retryable) {
+            const nextStatus = await retryOrFail(job, `Pre-publish media check failed: ${validation.reason}`);
+            instagramResults.push({ id: job.id, status: nextStatus, reason: validation.reason });
+          } else {
+            console.error(`Quarantining invalid row: ${job.id}`, validation.reason);
+            await quarantineInvalidRow(job.id, validation.reason);
+            instagramResults.push({ id: job.id, status: 'failed', reason: validation.reason });
+          }
           continue;
         }
         instagramResults.push(await processJob(job, { accessToken: accessToken as string, accountId: accountId as string, host, version, publicMediaUrl }));
@@ -639,11 +780,12 @@ export default async function publishCronHandler(req: NextApiRequest, res: NextA
       blockers.instagram_not_configured = due.filter(row => row.platform === 'instagram' && row.content_type === 'reel').length;
     }
 
-    // Process YouTube Shorts (skip gracefully when only Instagram is configured)
+    // Process YouTube Shorts (skip gracefully when only Instagram is configured).
+    // One upload per run keeps each invocation inside the function duration limit.
     let youtubeJobs: ContentScheduleRow[] = [];
     let youtubeResults: JobResult[] = [];
     if (youtubeReady) {
-      const claimed = await claimDueYouTubeShorts();
+      const claimed = await claimDueYouTubeShorts(1);
       youtubeJobs = claimed.filter(job => hasYouTubeConfig(job));
       const unconfigured = claimed.filter(job => !hasYouTubeConfig(job));
       for (const job of unconfigured) {
@@ -660,9 +802,14 @@ export default async function publishCronHandler(req: NextApiRequest, res: NextA
         const publicMediaUrl = resolvePublicR2MediaUrl(job.media_url);
         const validation = await validateMediaPrePublish(publicMediaUrl);
         if (!validation.valid) {
-          console.error(`Quarantining invalid row: ${job.id}`, validation.reason);
-          await quarantineInvalidRow(job.id, validation.reason);
-          youtubeResults.push({ id: job.id, status: 'failed', reason: validation.reason });
+          if (validation.retryable) {
+            const nextStatus = await retryOrFail(job, `Pre-publish media check failed: ${validation.reason}`);
+            youtubeResults.push({ id: job.id, status: nextStatus, reason: validation.reason });
+          } else {
+            console.error(`Quarantining invalid row: ${job.id}`, validation.reason);
+            await quarantineInvalidRow(job.id, validation.reason);
+            youtubeResults.push({ id: job.id, status: 'failed', reason: validation.reason });
+          }
           continue;
         }
         validatedJobs.push(publicMediaUrl && publicMediaUrl !== job.media_url ? { ...job, media_url: publicMediaUrl } : job);
@@ -682,6 +829,7 @@ export default async function publishCronHandler(req: NextApiRequest, res: NextA
       claimed: instagramJobs.length + youtubeJobs.length,
       posted: allResults.filter(result => result.status === 'posted').length,
       processing: allResults.filter(result => result.status === 'processing').length,
+      retrying: allResults.filter(result => result.status === 'scheduled').length,
       failed: allResults.filter(result => result.status === 'failed').length,
       blockers,
       results: allResults.map(({ id, status, reason }) => ({ id, status, reason }))

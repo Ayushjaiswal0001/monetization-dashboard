@@ -38,7 +38,10 @@ interface ScheduleItem {
   mediaUrl?: string;
   caption?: string;
   lastError?: string;
+  publishAttempts?: number;
+  claimedAt?: string;
   publishedAt?: string;
+  publishedMediaId?: string;
   createdAt?: string;
 }
 
@@ -89,6 +92,7 @@ export default function SchedulesPage() {
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [publishingNow, setPublishingNow] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -237,31 +241,51 @@ export default function SchedulesPage() {
     }
   }
 
-  async function publishNow(scheduleId: string) {
+  async function runScheduleAction(scheduleId: string, action: 'publish_now' | 'retry') {
     if (!adminKey) {
-      setSaveError('Admin key required to publish.');
+      setSaveError('Admin key required to use schedule actions.');
       return;
     }
 
-    setPublishingNow(scheduleId);
+    if (action === 'publish_now') setPublishingNow(scheduleId);
+    else setRetrying(scheduleId);
+    setSaveError('');
+    setSaveMessage('');
     try {
-      const response = await fetch(`/api/agent-reach/schedule/${scheduleId}`, {
+      const response = await fetch(`/api/agent-reach/schedule/${scheduleId}?action=${action}`, {
         method: 'PUT',
         headers: {
           Authorization: `Bearer ${adminKey}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ status: 'scheduled' })
+        body: JSON.stringify({})
       });
       const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error || 'Could not publish now.');
-      setSaveMessage('Published immediately!');
+      if (!response.ok || !result.success) throw new Error(result.error || 'Schedule action failed.');
+      setSaveMessage(action === 'retry'
+        ? 'Retry queued. The next publisher run will pick this item up.'
+        : 'Publish Now applied. The next publisher run will pick this item up.');
       await fetchSchedules();
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : 'Publish failed.');
+      setSaveError(error instanceof Error ? error.message : 'Schedule action failed.');
     } finally {
       setPublishingNow(null);
+      setRetrying(null);
     }
+  }
+
+  async function publishNow(scheduleId: string) {
+    await runScheduleAction(scheduleId, 'publish_now');
+  }
+
+  async function retrySchedule(scheduleId: string) {
+    await runScheduleAction(scheduleId, 'retry');
+  }
+
+  function isStaleProcessing(item: ScheduleItem): boolean {
+    if (item.status !== 'processing' || !item.claimedAt) return false;
+    const claimedAt = new Date(item.claimedAt).getTime();
+    return Number.isFinite(claimedAt) && Date.now() - claimedAt > 15 * 60 * 1000;
   }
 
   const filteredSchedules = schedules;
@@ -488,6 +512,11 @@ export default function SchedulesPage() {
                           </td>
                           <td className="px-4 py-2">
                             <StatusBadge status={item.status} />
+                            {item.status === 'failed' && item.lastError && (
+                              <p className="mt-1 max-w-[240px] truncate text-xs text-red-600 dark:text-red-400" title={item.lastError}>
+                                {item.lastError}
+                              </p>
+                            )}
                           </td>
                           <td className="px-4 py-2">
                             <div className="flex items-center gap-2">
@@ -505,6 +534,16 @@ export default function SchedulesPage() {
                                   className="px-2 py-1 text-xs font-medium text-white bg-green-600 hover:bg-green-700 rounded disabled:opacity-60"
                                 >
                                   {publishingNow === item.id ? 'Publishing…' : 'Publish Now'}
+                                </button>
+                              )}
+                              {(item.status === 'failed' || isStaleProcessing(item)) && (
+                                <button
+                                  type="button"
+                                  onClick={() => retrySchedule(item.id)}
+                                  disabled={retrying === item.id}
+                                  className="px-2 py-1 text-xs font-medium text-white bg-amber-600 hover:bg-amber-700 rounded disabled:opacity-60"
+                                >
+                                  {retrying === item.id ? 'Retrying…' : 'Retry'}
                                 </button>
                               )}
                             </div>

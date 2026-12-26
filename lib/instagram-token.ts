@@ -52,6 +52,20 @@ function defaultGraphVersion(): string {
   return process.env.INSTAGRAM_GRAPH_API_VERSION || 'v27.0';
 }
 
+/**
+ * True when the configured token is a Business Integration System User Access
+ * Token (Unified Login, usually starts with "EAA") or the operator explicitly
+ * set INSTAGRAM_TOKEN_TYPE=system_user. System-user tokens do not use the
+ * fb_exchange_token / ig_refresh_token flows; they are rotated in the Meta
+ * dashboard or through the BISU token-management API.
+ */
+export function isSystemUserTokenMode(token?: string | null): boolean {
+  const explicitType = (process.env.INSTAGRAM_TOKEN_TYPE || '').trim().toLowerCase();
+  if (['system_user', 'system-user', 'suat'].includes(explicitType)) return true;
+  const candidate = token ?? process.env.INSTAGRAM_ACCESS_TOKEN;
+  return typeof candidate === 'string' && candidate.startsWith('EAA');
+}
+
 export async function getStoredInstagramToken(): Promise<StoredInstagramToken | null> {
   try {
     await ensureTokenSchema();
@@ -84,14 +98,27 @@ export async function saveInstagramToken(
   );
 }
 
-/** Returns the stored token when present and not expired, otherwise the env token. */
+/**
+ * Returns the token to use for Instagram API calls.
+ *
+ * In system-user (SUAT) mode the environment token is the source of truth,
+ * because a rotated value in Vercel must win over any stale database row.
+ * Otherwise a stored, non-expired refreshed token is preferred, with the
+ * environment token as the bootstrap/fallback.
+ */
 export async function getActiveInstagramAccessToken(): Promise<string | undefined> {
+  const envToken = process.env.INSTAGRAM_ACCESS_TOKEN;
+  if (isSystemUserTokenMode(envToken)) {
+    if (envToken) return envToken;
+    const stored = await getStoredInstagramToken();
+    return stored?.access_token || undefined;
+  }
   const stored = await getStoredInstagramToken();
   if (stored?.access_token) {
     const expired = stored.expires_at ? stored.expires_at.getTime() <= Date.now() : false;
     if (!expired) return stored.access_token;
   }
-  return process.env.INSTAGRAM_ACCESS_TOKEN;
+  return envToken;
 }
 
 /** True when the stored token is missing, within `withinDays` of expiry, or stale. */
@@ -168,9 +195,18 @@ export async function refreshInstagramLongLivedToken(
  */
 export async function runInstagramTokenRefresh(options: { force?: boolean } = {}): Promise<InstagramRefreshResult> {
   const stored = await getStoredInstagramToken();
-  const currentToken = stored?.access_token || process.env.INSTAGRAM_ACCESS_TOKEN;
+  const envToken = process.env.INSTAGRAM_ACCESS_TOKEN;
+  const currentToken = stored?.access_token || envToken;
   if (!currentToken) {
     return { ok: false, reason: 'no_token_configured', message: 'Set INSTAGRAM_ACCESS_TOKEN in Vercel first.' };
+  }
+  if (isSystemUserTokenMode(currentToken) || isSystemUserTokenMode(envToken)) {
+    return {
+      ok: true,
+      rotated: false,
+      reason: 'system_user_token',
+      message: 'System-user (Unified Login) token in use; no OAuth refresh is required. Rotate it in the Meta dashboard if it expires.'
+    };
   }
   if (!options.force && !shouldRefreshInstagramToken(stored)) {
     return {
