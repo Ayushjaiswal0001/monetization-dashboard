@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;overflow:hidden;background:transparent;font-family:'Bahnschrift','Arial Black','Segoe UI',Arial,sans-serif}
+#root{position:relative;width:1080px;height:1920px;overflow:hidden;background:transparent}
+#head{position:absolute;left:64px;right:64px;top:260px;text-align:center;z-index:5}
+h1{display:inline-block;margin:0 auto;font:900 56px/1.14 'Bahnschrift','Arial Black',sans-serif;letter-spacing:-.01em;color:#ffffff;background:rgba(0,0,0,.6);border:4px solid #000000;border-radius:20px;padding:12px 26px 14px;max-width:100%;overflow-wrap:break-word;text-shadow:0 3px 0 rgba(0,0,0,.65)}
+.underline{height:8px;width:150px;margin:14px auto 0;border-radius:99px;background:var(--accent);border:2px solid #000}
+.kicker{display:inline-block;margin-top:14px;font:800 28px/1 'Bahnschrift',sans-serif;letter-spacing:.14em;color:#ffffff;background:rgba(225,29,72,.94);border:3px solid #000000;border-radius:999px;padding:12px 24px;text-transform:uppercase;text-shadow:0 2px 0 rgba(0,0,0,.5)}
+#captions{position:absolute;left:80px;right:80px;top:1220px;height:310px;z-index:6}
+.cap-item{position:absolute;left:0;right:0;top:0;margin:0 auto;width:fit-content;max-width:100%;padding:6px 18px 10px;font:900 60px/1.15 'Bahnschrift','Arial Black',sans-serif;color:#ffffff;text-align:center;overflow-wrap:break-word;-webkit-text-stroke:2px #000000;text-shadow:4px 4px 0 #000000,-3px 3px 0 #000000,3px -3px 0 #000000,-3px -3px 0 #000000,0 0 16px rgba(0,0,0,.85)}
+#handle{position:absolute;left:0;right:0;top:1580px;text-align:center;font:700 32px/1 'Bahnschrift',sans-serif;letter-spacing:.06em;color:rgba(255,255,255,.55);text-shadow:2px 2px 0 rgba(0,0,0,.5);z-index:6}
+.follow{position:absolute;left:0;right:0;top:1450px;text-align:center;z-index:6}
+.follow span{display:inline-block;font:800 30px/1 'Bahnschrift',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#ffffff;background:var(--accent);border:3px solid #000000;border-radius:999px;padding:12px 26px;box-shadow:0 4px 0 rgba(0,0,0,.6)}
+</style></head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="__DURATION__" data-fps="30" data-width="1080" data-height="1920">
+  <header id="head">
+    <h1 id="title"></h1>
+    <div class="underline"></div>
+    <div class="kicker" id="kicker"></div>
+  </header>
+  <div id="captions"></div>
+  <div id="follow" class="follow" style="display:none"><span>Follow for more</span></div>
+  <div id="handle"></div>
+</div>
+<script src="vendor/gsap.min.js"></script>
+<script src="shared.js"></script>
+<script>
+(function () {
+  var SPEC = __SPEC__;
+  var gsap = window.gsap;
+  var D = SPEC.duration;
+  var sc = SPEC.scene || {};
+  var tl = gsap.timeline({ paused: true });
+  Anim.stage(SPEC);
+  document.getElementById('kicker').textContent = sc.kicker || '';
+  document.getElementById('title').textContent = sc.title || '';
+
+  var kind = sc.kind || 'hook';
+  tl.fromTo('#title', { y: -28, scale: 0.9 }, { y: 0, scale: 1, duration: 0.45, ease: 'back.out(1.7)' }, 0);
+  tl.fromTo('.underline', { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: 'power2.out' }, 0.15);
+  tl.fromTo('#kicker', { scale: 0.7 }, { scale: 1, duration: 0.36, ease: 'back.out(2)' }, 0.2);
+  tl.fromTo('#handle', { y: 10 }, { y: 0, duration: 0.5, ease: 'power2.out' }, 0.25);
+
+  if (kind === 'outro') {
+    var follow = document.getElementById('follow');
+    follow.style.display = 'block';
+    tl.fromTo(follow, { autoAlpha: 0, scale: 0.6, y: 20 }, { autoAlpha: 1, scale: 1, y: 0, duration: 0.45, ease: 'back.out(2)' }, 0.55);
+    tl.to(follow, { scale: 1.06, duration: 0.5, yoyo: true, repeat: -1, ease: 'sine.inOut' }, 1.1);
+    tl.to('#handle', { autoAlpha: 1, scale: 1.08, duration: 0.4, yoyo: true, repeat: -1, ease: 'sine.inOut', transformOrigin: '50% 50%' }, 0.9);
+  }
+
+  Anim.addCaptions(SPEC, tl, kind === 'hook' ? 'power3.out' : 'back.out(1.8)');
+  Anim.finish(SPEC, tl);
+  window.__built = true;
+})();
+</script>
+</body></html>

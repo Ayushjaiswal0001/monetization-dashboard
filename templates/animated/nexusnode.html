@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#05070d;font-family:'Bahnschrift','Segoe UI',Arial,sans-serif}
+#root{position:relative;width:1080px;height:1920px;overflow:hidden;background:radial-gradient(circle at 50% 18%,#143566 0%,#0a1830 55%,#050b16 100%);color:#eef6ff}
+#bg{position:absolute;inset:0;overflow:hidden}
+.bg-grid{position:absolute;inset:-84px;background-image:linear-gradient(rgba(56,189,248,.2) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,.2) 1px,transparent 1px);background-size:84px 84px}
+.orb{position:absolute;border-radius:50%;filter:blur(80px);opacity:.62}
+.orb.a{width:560px;height:560px;background:#0284c7;top:-160px;left:-180px}
+.orb.b{width:480px;height:480px;background:#4f46e5;bottom:140px;right:-180px}
+.scan{position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:.55}
+#head{position:absolute;left:0;right:0;top:170px;padding:0 64px;text-align:center;z-index:5}
+.long #head{top:60px;padding:0 180px}
+.kicker{display:inline-block;font:700 26px/1 'Bahnschrift',sans-serif;letter-spacing:.2em;color:#04121f;background:var(--accent);padding:14px 26px;border-radius:999px;text-transform:uppercase}
+.long .kicker{font-size:22px;padding:10px 22px}
+h1{margin:24px auto 0;font-weight:800;font-size:88px;line-height:1.04;letter-spacing:-.02em;max-width:100%;overflow-wrap:break-word}
+.long h1{font-size:100px;max-width:1600px}
+.underline{height:8px;width:180px;margin:22px auto 0;border-radius:99px;background:var(--accent)}
+.long .underline{margin-top:14px}
+#body{position:absolute;left:70px;right:70px;top:600px;bottom:700px;display:flex;align-items:center;justify-content:center;z-index:4}
+.long #body{left:150px;right:150px;top:300px;bottom:160px}
+#captions{position:absolute;left:0;right:0;bottom:420px;height:230px;z-index:6}
+.long #captions{bottom:64px;height:72px}
+.cap-item{position:absolute;left:7%;right:7%;top:0;margin:0 auto;width:fit-content;max-width:86%;padding:12px 26px;border-radius:18px;background:rgba(3,9,18,.78);border:2px solid rgba(56,189,248,.4);font:800 54px/1.12 'Bahnschrift',sans-serif;color:#fff;text-align:center;overflow-wrap:break-word}
+.long .cap-item{font-size:44px;max-width:74%}
+#handle{position:absolute;left:0;right:0;bottom:300px;text-align:center;font:600 30px/1 'Bahnschrift',sans-serif;letter-spacing:.08em;color:rgba(255,255,255,.55);z-index:6}
+.long #handle{left:auto;right:44px;bottom:20px;font-size:24px;text-align:right}
+.code-window{width:100%;max-width:940px;border-radius:26px;background:rgba(6,14,28,.94);border:2px solid rgba(56,189,248,.35);box-shadow:0 30px 80px rgba(0,0,0,.55);overflow:hidden}
+.long .code-window{max-width:1300px}
+.code-bar{display:flex;gap:12px;padding:22px 26px;background:rgba(56,189,248,.08);border-bottom:1px solid rgba(56,189,248,.2)}
+.code-bar i{width:16px;height:16px;border-radius:50%;display:block;background:#fb7185}
+.code-bar i:nth-child(2){background:#fde047}
+.code-bar i:nth-child(3){background:#34d399}
+pre{padding:30px 34px;font:500 33px/1.6 'Cascadia Mono',Consolas,monospace;color:#cfe9ff;white-space:pre-wrap;overflow-wrap:anywhere}
+.long pre{font-size:36px}
+.code-line{display:block}
+.code-line.cm{color:#64809e}
+.code-line.kw{color:#7dd3fc}
+.code-line.ok{color:#34d399}
+.flow{display:flex;flex-direction:column;align-items:center;width:100%}
+.long .flow{flex-direction:row;justify-content:center}
+.node{padding:22px 36px;border-radius:18px;background:rgba(9,22,40,.95);border:2px solid var(--accent);font:700 38px/1 'Bahnschrift',sans-serif;color:#eaf6ff;box-shadow:0 12px 40px rgba(56,189,248,.18);display:flex;align-items:center;gap:14px;min-width:300px;justify-content:center}
+.long .node{min-width:0;font-size:34px;padding:20px 28px}
+.node b{display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--accent)}
+.conn{position:relative;width:4px;height:34px;background:rgba(56,189,248,.35)}
+.long .conn{width:56px;height:4px}
+.packet{position:absolute;left:-4px;top:0;width:12px;height:12px;border-radius:50%;background:var(--accent);box-shadow:0 0 16px var(--accent)}
+.long .packet{left:0;top:-4px}
+.bars{display:flex;align-items:flex-end;justify-content:center;gap:60px;width:100%;height:100%;padding:0 20px 10px}
+.bar-col{display:flex;flex-direction:column;align-items:center;gap:16px;width:250px;height:100%}
+.long .bar-col{width:340px}
+.bar-value{font:800 60px/1 'Bahnschrift',sans-serif;color:var(--accent);white-space:nowrap}
+.bar-track{width:100%;flex:1;display:flex;align-items:flex-end}
+.bar{width:100%;border-radius:22px 22px 8px 8px;background:linear-gradient(180deg,var(--accent),rgba(56,189,248,.22));transform-origin:50% 100%}
+.bar-label{font:600 34px/1.1 'Bahnschrift',sans-serif;color:#cfe3f5;text-align:center;min-height:76px}
+.steps{display:flex;flex-direction:column;gap:26px;width:100%;max-width:920px}
+.long .steps{max-width:1360px;gap:30px}
+.step{display:flex;align-items:center;gap:26px;padding:26px 34px;border-radius:22px;background:rgba(8,20,38,.94);border:2px solid rgba(56,189,248,.3);border-left:8px solid var(--accent)}
+.step .num{flex:0 0 auto;width:74px;height:74px;border-radius:50%;background:var(--accent);color:#03101f;font:800 40px/74px 'Bahnschrift',sans-serif;text-align:center}
+.step .txt{font:700 42px/1.15 'Bahnschrift',sans-serif;color:#eef6ff;overflow-wrap:break-word}
+.long .step .txt{font-size:38px}
+.hook-stage,.outro{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px}
+.hook-ring{width:280px;height:280px;border-radius:50%;border:6px solid var(--accent);display:flex;align-items:center;justify-content:center;font:800 84px/1 'Bahnschrift',sans-serif;color:var(--accent);box-shadow:inset 0 0 70px rgba(56,189,248,.35),0 0 60px rgba(56,189,248,.2)}
+.hook-note{font:600 38px/1.2 'Bahnschrift',sans-serif;color:#bfe3ff;text-align:center;max-width:780px}
+.pill{font:800 46px/1 'Bahnschrift',sans-serif;color:#03101f;background:var(--accent);padding:22px 46px;border-radius:999px}
+.arrow{font-size:96px;line-height:1;color:var(--accent)}
+.note{font:600 34px/1 'Bahnschrift',sans-serif;color:#bfe3ff;letter-spacing:.12em;text-transform:uppercase}
+</style></head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="__DURATION__" data-fps="30" data-width="1080" data-height="1920">
+  <div id="bg">
+    <div class="bg-grid"></div>
+    <div class="orb a"></div>
+    <div class="orb b"></div>
+    <div class="scan"></div>
+  </div>
+  <header id="head">
+    <div class="kicker" id="kicker"></div>
+    <h1 id="title"></h1>
+    <div class="underline"></div>
+  </header>
+  <div id="body"></div>
+  <div id="captions"></div>
+  <div id="handle"></div>
+</div>
+<script src="vendor/gsap.min.js"></script>
+<script src="shared.js"></script>
+<script>
+(function () {
+  var SPEC = __SPEC__;
+  var gsap = window.gsap;
+  var D = SPEC.duration;
+  var sc = SPEC.scene || {};
+  var esc = Anim.esc;
+  var tl = gsap.timeline({ paused: true });
+  Anim.stage(SPEC);
+  document.getElementById('kicker').textContent = sc.kicker || '';
+  document.getElementById('title').textContent = sc.title || '';
+  var body = document.getElementById('body');
+
+  tl.fromTo('.bg-grid', { backgroundPositionY: '0px' }, { backgroundPositionY: '840px', duration: D, ease: 'none' }, 0);
+  tl.fromTo('.orb.a', { x: -60, y: -40 }, { x: 90, y: 80, duration: D, ease: 'sine.inOut' }, 0);
+  tl.fromTo('.orb.b', { x: 60, y: 40 }, { x: -90, y: -70, duration: D, ease: 'sine.inOut' }, 0);
+  tl.fromTo('.scan', { y: 0 }, { y: SPEC.height - 140, duration: D, ease: 'none' }, 0);
+
+  tl.fromTo('#kicker', { scale: 0.8, y: 12 }, { scale: 1, y: 0, duration: 0.4, ease: 'back.out(1.8)' }, 0.02);
+  tl.fromTo('#title', { y: 40 }, { y: 0, duration: 0.55, ease: 'power3.out' }, 0.04);
+  tl.fromTo('.underline', { scaleX: 0 }, { scaleX: 1, duration: 0.45, ease: 'power2.out' }, 0.2);
+
+  var kind = sc.kind || 'hook';
+  if (kind === 'code') buildCode();
+  else if (kind === 'diagram') buildDiagram();
+  else if (kind === 'bars') buildBars();
+  else if (kind === 'steps') buildSteps();
+  else if (kind === 'outro') buildOutro();
+  else buildHook();
+
+  Anim.addCaptions(SPEC, tl, 'power3.out');
+  Anim.finish(SPEC, tl);
+  window.__built = true;
+
+  function buildCode() {
+    var lines = sc.code || [];
+    var html = '<div class="code-window"><div class="code-bar"><i></i><i></i><i></i></div><pre>';
+    lines.forEach(function (line) {
+      var cls = line.indexOf('//') === 0 ? 'cm'
+        : (line.indexOf('OK') === 0 ? 'ok'
+          : (line.indexOf('const ') >= 0 || line.indexOf('await ') >= 0 ? 'kw' : ''));
+      html += '<span class="code-line ' + cls + '">' + esc(line) + '</span>';
+    });
+    html += '</pre></div>';
+    body.innerHTML = html;
+    tl.fromTo('.code-window', { autoAlpha: 0, y: 40, scale: 0.96 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.5, ease: 'power3.out' }, 0.42);
+    document.querySelectorAll('.code-line').forEach(function (el, i) {
+      tl.fromTo(el, { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.32, ease: 'power1.out' }, 0.62 + i * 0.3);
+    });
+  }
+
+  function buildDiagram() {
+    var nodes = sc.nodes || [];
+    var html = '<div class="flow">';
+    nodes.forEach(function (n, i) {
+      html += '<div class="node"><b></b><span>' + esc(n) + '</span></div>';
+      if (i < nodes.length - 1) html += '<div class="conn"><span class="packet"></span></div>';
+    });
+    html += '</div>';
+    body.innerHTML = html;
+    var longFmt = SPEC.format === 'long';
+    tl.fromTo('.node', { y: 30, scale: 0.72 }, { y: 0, scale: 1, duration: 0.42, ease: 'back.out(1.4)', stagger: 0.2 }, 0.25);
+    document.querySelectorAll('.packet').forEach(function (p, i) {
+      if (longFmt) tl.fromTo(p, { x: 0 }, { x: 56, duration: 0.7, ease: 'power1.inOut', repeat: -1 }, 0.6 + i * 0.18);
+      else tl.fromTo(p, { y: 0 }, { y: 34, duration: 0.7, ease: 'power1.inOut', repeat: -1 }, 0.6 + i * 0.18);
+    });
+  }
+
+  function buildBars() {
+    var bars = sc.bars || [];
+    var html = '<div class="bars">';
+    bars.forEach(function (b) {
+      html += '<div class="bar-col"><div class="bar-value">0</div><div class="bar-track"><div class="bar" style="height:' +
+        Math.max(8, b.pct || 60) + '%"></div></div><div class="bar-label">' + esc(b.label) + '</div></div>';
+    });
+    html += '</div>';
+    body.innerHTML = html;
+    document.querySelectorAll('.bar').forEach(function (el, i) {
+      tl.fromTo(el, { scaleY: 0 }, { scaleY: 1, duration: 1.05, ease: 'power3.out' }, 0.46 + i * 0.16);
+    });
+    document.querySelectorAll('.bar-value').forEach(function (el, i) {
+      var b = bars[i];
+      var st = { v: 0 };
+      tl.to(st, {
+        v: b.value, duration: 1.15, ease: 'power2.out',
+        onUpdate: function () { el.textContent = Math.round(st.v) + (b.suffix || ''); }
+      }, 0.48 + i * 0.16);
+    });
+  }
+
+  function buildSteps() {
+    var steps = sc.steps || [];
+    var html = '<div class="steps">';
+    steps.forEach(function (s, i) {
+      html += '<div class="step"><div class="num">' + (i + 1) + '</div><div class="txt">' + esc(s) + '</div></div>';
+    });
+    html += '</div>';
+    body.innerHTML = html;
+    tl.fromTo('.step', { x: -70 }, { x: 0, duration: 0.45, ease: 'power3.out', stagger: 0.22 }, 0.25);
+    tl.fromTo('.step .num', { scale: 0.5 }, { scale: 1, duration: 0.4, ease: 'back.out(2)', stagger: 0.22 }, 0.3);
+  }
+
+  function buildHook() {
+    body.innerHTML = '<div class="hook-stage"><div class="hook-ring">&lt;/&gt;</div><div class="hook-note">' +
+      esc(sc.kicker || '') + '</div></div>';
+    tl.fromTo('.hook-ring', { autoAlpha: 0, scale: 0.6, rotate: -12 }, { autoAlpha: 1, scale: 1, rotate: 0, duration: 0.65, ease: 'back.out(1.6)' }, 0.46);
+    tl.to('.hook-ring', { scale: 1.06, duration: 0.5, yoyo: true, repeat: -1, ease: 'sine.inOut' }, 1.25);
+    tl.fromTo('.hook-note', { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.45, ease: 'power2.out' }, 0.8);
+  }
+
+  function buildOutro() {
+    body.innerHTML = '<div class="outro"><div class="pill">' + esc(SPEC.handle) +
+      '</div><div class="arrow">&#8595;</div><div class="note">' + esc(sc.kicker || '') + '</div></div>';
+    tl.fromTo('.pill', { autoAlpha: 0, scale: 0.7 }, { autoAlpha: 1, scale: 1, duration: 0.55, ease: 'back.out(1.8)' }, 0.5);
+    tl.fromTo('.arrow', { autoAlpha: 0, y: -18 }, { autoAlpha: 1, y: 10, duration: 0.55, ease: 'power2.out' }, 0.7);
+    tl.to('.arrow', { y: 24, duration: 0.5, yoyo: true, repeat: -1, ease: 'sine.inOut' }, 1.3);
+    tl.fromTo('.note', { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.45, ease: 'power2.out' }, 0.9);
+  }
+})();
+</script>
+</body></html>

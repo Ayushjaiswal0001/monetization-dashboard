@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#7dd3fc;font-family:'Arial Rounded MT Bold','Comic Sans MS','Bahnschrift',sans-serif}
+#root{position:relative;width:1080px;height:1920px;overflow:hidden;background:linear-gradient(180deg,#5ec8ff 0%,#a9e4ff 46%,#fef3c7 100%);color:#3b2412}
+#bg{position:absolute;inset:0;overflow:hidden}
+.sun{position:absolute;top:80px;right:80px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle at 38% 35%,#fff7b0,#ffd23f 60%,#ffb703);box-shadow:0 0 90px rgba(255,200,0,.65)}
+.sun-rays{position:absolute;top:-50px;left:-50px;width:320px;height:320px;border-radius:50%;border:14px dashed rgba(255,214,64,.75)}
+.cloud{position:absolute;background:#fff;border-radius:999px;opacity:.95;box-shadow:inset -8px -10px 0 rgba(147,197,253,.35)}
+.cloud:before,.cloud:after{content:'';position:absolute;background:#fff;border-radius:50%}
+.cloud.c1{width:220px;height:70px;top:130px;left:60px}
+.cloud.c1:before{width:110px;height:110px;top:-52px;left:32px}
+.cloud.c1:after{width:80px;height:80px;top:-34px;left:110px}
+.cloud.c2{width:160px;height:54px;top:330px;left:760px;opacity:.85}
+.cloud.c2:before{width:86px;height:86px;top:-42px;left:24px}
+.cloud.c2:after{width:60px;height:60px;top:-26px;left:80px}
+.hill{position:absolute;left:-15%;right:-15%;bottom:-10px;height:430px;background:radial-gradient(ellipse at 50% 0%,#86efac 0%,#22c55e 70%);border-radius:50% 50% 0 0/60% 60% 0 0}
+.hill.back{height:580px;background:radial-gradient(ellipse at 50% 0%,#bef264 0%,#65a30d 80%);opacity:.85;left:-35%;right:20%}
+#head{position:absolute;left:0;right:0;top:150px;padding:0 56px;text-align:center;z-index:5}
+.long #head{top:50px;padding:0 160px}
+.kicker{display:inline-block;font:800 28px/1 'Arial Rounded MT Bold','Comic Sans MS',sans-serif;letter-spacing:.1em;color:#fff;background:var(--accent);padding:14px 28px;border-radius:999px;border:5px solid #3b2412;text-transform:uppercase;box-shadow:0 8px 0 #3b2412}
+.long .kicker{font-size:22px;padding:10px 22px}
+h1{margin:24px auto 0;display:inline-block;font:900 74px/1.12 'Arial Rounded MT Bold','Comic Sans MS',sans-serif;max-width:100%;overflow-wrap:break-word;color:#3b2412;background:#fff7e6;border:8px solid #3b2412;border-radius:34px;padding:14px 30px 18px;box-shadow:0 12px 0 #3b2412}
+.long h1{font-size:82px;max-width:1500px}
+#body{position:absolute;left:60px;right:60px;top:620px;bottom:680px;display:flex;align-items:center;justify-content:center;z-index:4}
+.long #body{left:140px;right:140px;top:320px;bottom:170px}
+#captions{position:absolute;left:0;right:0;bottom:400px;height:250px;z-index:6}
+.long #captions{bottom:64px;height:72px}
+.cap-item{position:absolute;left:6%;right:6%;top:0;margin:0 auto;width:fit-content;max-width:88%;padding:12px 26px 14px;border-radius:26px;background:#fff7e6;border:6px solid #3b2412;box-shadow:0 8px 0 #3b2412;font:900 52px/1.15 'Arial Rounded MT Bold','Comic Sans MS',sans-serif;color:#3b2412;text-align:center;overflow-wrap:break-word}
+.long .cap-item{font-size:44px;max-width:72%}
+#handle{position:absolute;left:0;right:0;bottom:300px;text-align:center;font:800 32px/1 'Arial Rounded MT Bold','Comic Sans MS',sans-serif;letter-spacing:.06em;color:rgba(59,36,18,.62);z-index:6}
+.long #handle{left:auto;right:44px;bottom:20px;font-size:24px;text-align:right}
+.story-stage{display:flex;align-items:center;justify-content:center;gap:10px;width:100%}
+.bubble{position:relative;flex:0 1 auto;max-width:400px;padding:26px 30px;border-radius:42px;background:#ffffff;border:8px solid #3b2412;box-shadow:0 10px 0 #3b2412;font:900 46px/1.12 'Arial Rounded MT Bold','Comic Sans MS',sans-serif;color:#3b2412;text-align:center;overflow-wrap:break-word}
+.long .bubble{max-width:560px;font-size:54px}
+.bubble:after{content:'';position:absolute;left:-30px;top:52%;width:0;height:0;border:22px solid transparent;border-right-color:#3b2412;border-left:0}
+.sprite{flex:0 0 auto;display:block}
+.hook-stage,.outro{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px}
+.play-stage{position:relative;width:100%;height:100%}
+.runner{position:absolute;bottom:10px}
+.ball{position:absolute;bottom:70px;left:46%;width:96px;height:96px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fecdd3,#fb7185 55%,#be123c);border:7px solid #3b2412;box-shadow:0 8px 0 rgba(59,36,18,.35)}
+.heart{position:absolute;font-size:64px;line-height:1;color:#fb7185;text-shadow:0 3px 0 #3b2412;font-family:'Segoe UI Symbol',sans-serif}
+.rain{position:absolute;top:-120px;width:8px;height:70px;border-radius:99px;background:rgba(56,189,248,.75)}
+.blanket{position:absolute;left:50%;bottom:40px;width:520px;height:260px;margin-left:-260px;border-radius:260px 260px 40px 40px;background:repeating-linear-gradient(90deg,#fbbf24 0 46px,#f97316 46px 92px);border:8px solid #3b2412;box-shadow:0 10px 0 #3b2412}
+.pill{font:900 46px/1 'Arial Rounded MT Bold','Comic Sans MS',sans-serif;color:#fff;background:var(--accent);padding:22px 46px;border-radius:999px;border:6px solid #3b2412;box-shadow:0 10px 0 #3b2412}
+.note{font:800 34px/1 'Arial Rounded MT Bold','Comic Sans MS',sans-serif;color:#3b2412;letter-spacing:.1em;text-transform:uppercase}
+.star{position:absolute;font-size:56px;line-height:1;color:#fde047;text-shadow:0 3px 0 #3b2412}
+</style></head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="__DURATION__" data-fps="30" data-width="1080" data-height="1920">
+  <div id="bg">
+    <div class="sun"><div class="sun-rays"></div></div>
+    <div class="cloud c1"></div>
+    <div class="cloud c2"></div>
+    <div class="hill back"></div>
+    <div class="hill"></div>
+  </div>
+  <header id="head">
+    <div class="kicker" id="kicker"></div>
+    <h1 id="title"></h1>
+  </header>
+  <div id="body"></div>
+  <div id="captions"></div>
+  <div id="handle"></div>
+</div>
+<script src="vendor/gsap.min.js"></script>
+<script src="shared.js"></script>
+<script>
+(function () {
+  var SPEC = __SPEC__;
+  var gsap = window.gsap;
+  var D = SPEC.duration;
+  var sc = SPEC.scene || {};
+  var esc = Anim.esc;
+  var tl = gsap.timeline({ paused: true });
+  Anim.stage(SPEC);
+  document.getElementById('kicker').textContent = sc.kicker || '';
+  document.getElementById('title').textContent = sc.title || '';
+  var body = document.getElementById('body');
+
+  tl.fromTo('.sun-rays', { rotation: 0 }, { rotation: 60, duration: D, ease: 'none' }, 0);
+  tl.fromTo('.sun', { y: -12 }, { y: 10, duration: D / 2, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 0);
+  tl.fromTo('.cloud.c1', { x: -260 }, { x: 260, duration: D, ease: 'none' }, 0);
+  tl.fromTo('.cloud.c2', { x: 260 }, { x: -260, duration: D, ease: 'none' }, 0);
+
+  tl.fromTo('#kicker', { scale: 0.7, y: 12 }, { scale: 1, y: 0, duration: 0.42, ease: 'back.out(2.2)' }, 0.02);
+  tl.fromTo('#title', { y: 40, scale: 0.94 }, { y: 0, scale: 1, duration: 0.5, ease: 'back.out(1.6)' }, 0.04);
+
+  var kind = sc.kind || 'hook';
+  if (kind === 'story') buildStory();
+  else if (kind === 'play') buildPlay();
+  else if (kind === 'outro') buildOutro();
+  else buildHook();
+
+  Anim.addCaptions(SPEC, tl, 'back.out(1.8)');
+  Anim.finish(SPEC, tl);
+  window.__built = true;
+
+  function catSvg(size, cls) {
+    return '<svg class="sprite ' + (cls || 'cat-svg') + '" width="' + size + '" height="' + size + '" viewBox="0 0 360 360">' +
+      '<path class="cat-tail" d="M310 230 Q362 200 340 146" fill="none" stroke="#3b2412" stroke-width="24" stroke-linecap="round"/>' +
+      '<path d="M60 130 L90 40 L150 95 Z" fill="#f59e0b" stroke="#3b2412" stroke-width="10" stroke-linejoin="round"/>' +
+      '<path d="M300 130 L270 40 L210 95 Z" fill="#f59e0b" stroke="#3b2412" stroke-width="10" stroke-linejoin="round"/>' +
+      '<path d="M82 96 L98 56 L126 90 Z" fill="#fcd34d"/>' +
+      '<path d="M278 96 L262 56 L234 90 Z" fill="#fcd34d"/>' +
+      '<ellipse class="cat-body" cx="180" cy="200" rx="140" ry="120" fill="#fbbf24" stroke="#3b2412" stroke-width="10"/>' +
+      '<ellipse cx="180" cy="244" rx="78" ry="52" fill="#fff7e6"/>' +
+      '<g class="cat-eyes"><ellipse cx="130" cy="175" rx="23" ry="29" fill="#3b2412"/>' +
+      '<ellipse cx="230" cy="175" rx="23" ry="29" fill="#3b2412"/>' +
+      '<circle cx="138" cy="166" r="8" fill="#fff"/><circle cx="238" cy="166" r="8" fill="#fff"/></g>' +
+      '<path d="M165 213 L195 213 L180 234 Z" fill="#fb7185" stroke="#3b2412" stroke-width="7" stroke-linejoin="round"/>' +
+      '<path d="M180 234 Q170 260 148 251 M180 234 Q190 260 212 251" fill="none" stroke="#3b2412" stroke-width="8" stroke-linecap="round"/>' +
+      '<path d="M72 220 L20 204 M72 240 L22 244 M288 220 L340 204 M288 240 L338 244" stroke="#3b2412" stroke-width="7" stroke-linecap="round"/>' +
+      '</svg>';
+  }
+
+  function dogSvg(size, cls) {
+    return '<svg class="sprite ' + (cls || 'dog-svg') + '" width="' + size + '" height="' + size + '" viewBox="0 0 360 360">' +
+      '<path class="dog-tail" d="M312 240 Q362 214 344 168" fill="none" stroke="#3b2412" stroke-width="24" stroke-linecap="round"/>' +
+      '<ellipse cx="86" cy="120" rx="34" ry="70" fill="#92400e" stroke="#3b2412" stroke-width="10" transform="rotate(22 86 120)"/>' +
+      '<ellipse cx="274" cy="120" rx="34" ry="70" fill="#92400e" stroke="#3b2412" stroke-width="10" transform="rotate(-22 274 120)"/>' +
+      '<ellipse class="dog-body" cx="180" cy="200" rx="138" ry="118" fill="#f5deb3" stroke="#3b2412" stroke-width="10"/>' +
+      '<ellipse cx="180" cy="250" rx="74" ry="46" fill="#fff7e6"/>' +
+      '<g class="dog-eyes"><ellipse cx="132" cy="172" rx="22" ry="28" fill="#3b2412"/>' +
+      '<ellipse cx="228" cy="172" rx="22" ry="28" fill="#3b2412"/>' +
+      '<circle cx="140" cy="163" r="8" fill="#fff"/><circle cx="236" cy="163" r="8" fill="#fff"/></g>' +
+      '<ellipse cx="180" cy="222" rx="24" ry="17" fill="#3b2412"/>' +
+      '<path d="M180 238 Q168 264 146 254 M180 238 Q192 264 214 254" fill="none" stroke="#3b2412" stroke-width="8" stroke-linecap="round"/>' +
+      '</svg>';
+  }
+
+  function blinkAndBounce(scope) {
+    var root = scope || document;
+    root.querySelectorAll('.cat-tail').forEach(function (t) {
+      tl.to(t, { rotation: 16, svgOrigin: '320 232', duration: 0.35, yoyo: true, repeat: -1, ease: 'sine.inOut' }, 0.2);
+    });
+    root.querySelectorAll('.dog-tail').forEach(function (t) {
+      tl.to(t, { rotation: 18, svgOrigin: '320 240', duration: 0.3, yoyo: true, repeat: -1, ease: 'sine.inOut' }, 0.2);
+    });
+    root.querySelectorAll('.cat-svg').forEach(function (el) {
+      tl.to(el, { y: -16, svgOrigin: '180 340', duration: 0.55, yoyo: true, repeat: -1, ease: 'sine.inOut' }, 0.2);
+    });
+    root.querySelectorAll('.dog-svg').forEach(function (el) {
+      tl.to(el, { y: -12, svgOrigin: '180 340', duration: 0.65, yoyo: true, repeat: -1, ease: 'sine.inOut' }, 0.25);
+    });
+    [0.8, 2.2, 3.7, 5.4, 7.2].forEach(function (t) {
+      if (t < D - 0.4) {
+        tl.to(root.querySelectorAll('.cat-eyes, .dog-eyes'), { scaleY: 0.12, duration: 0.08, yoyo: true, repeat: 1, transformOrigin: '50% 50%' }, t);
+      }
+    });
+  }
+
+  function buildStory() {
+    body.innerHTML = '<div class="story-stage">' + catSvg(390) +
+      '<div class="bubble">' + esc(sc.bubble || '') + '</div></div>';
+    tl.fromTo('.story-stage .cat-svg', { y: 90, scale: 0.6 }, { y: 0, scale: 1, duration: 0.55, ease: 'back.out(1.6)' }, 0.12);
+    tl.fromTo('.bubble', { scale: 0.55, y: 26 }, { scale: 1, y: 0, duration: 0.5, ease: 'back.out(2.4)' }, 0.3);
+    tl.to('.bubble', { rotation: 2.5, duration: 0.7, yoyo: true, repeat: -1, ease: 'sine.inOut', transformOrigin: '0% 60%' }, 1.3);
+    blinkAndBounce(body);
+  }
+
+  function buildPlay() {
+    var play = sc.play || 'chase';
+    if (play === 'chase') {
+      body.innerHTML = '<div class="play-stage">' +
+        '<div class="runner catr" style="left:0">' + catSvg(300) + '</div>' +
+        '<div class="ball"></div>' +
+        '<div class="runner dogr" style="right:0">' + dogSvg(250) + '</div></div>';
+      tl.fromTo('.catr', { x: -80 }, { x: 0, duration: 0.45, ease: 'back.out(1.5)' }, 0.15);
+      tl.fromTo('.dogr', { x: 80 }, { x: 0, duration: 0.45, ease: 'back.out(1.5)' }, 0.22);
+      tl.to('.catr', { x: 240, duration: Math.max(1.4, D * 0.55), ease: 'power1.inOut' }, 1.0);
+      tl.fromTo('.ball', { x: -160, y: 0 }, { x: 250, duration: Math.max(1.4, D * 0.55), ease: 'power1.inOut' }, 1.0);
+      tl.to('.ball', { y: -180, duration: 0.45, yoyo: true, repeat: 3, ease: 'sine.out' }, 1.0);
+      tl.to('.ball', { rotation: 540, duration: Math.max(1.4, D * 0.55), ease: 'none' }, 1.0);
+      blinkAndBounce(body);
+    } else if (play === 'fort') {
+      var drops = '';
+      for (var i = 0; i < 9; i++) {
+        drops += '<div class="rain" style="left:' + (60 + i * 105) + 'px"></div>';
+      }
+      body.innerHTML = '<div class="play-stage">' + drops +
+        '<div class="runner" style="left:70px">' + catSvg(270) + '</div>' +
+        '<div class="blanket"></div>' +
+        '<div class="runner" style="right:70px">' + dogSvg(240) + '</div></div>';
+      document.querySelectorAll('.rain').forEach(function (r, idx) {
+        tl.fromTo(r, { y: -80 }, { y: 900, duration: 0.9 + (idx % 3) * 0.15, repeat: -1, ease: 'none' }, 0.1 * (idx % 4));
+      });
+      tl.fromTo('.blanket', { autoAlpha: 0, scaleY: 0.2, transformOrigin: '50% 100%' }, { autoAlpha: 1, scaleY: 1, duration: 0.55, ease: 'back.out(1.6)' }, 0.4);
+      tl.fromTo('.catr, .cat-svg', { autoAlpha: 0, y: 120 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: 'back.out(1.6)' }, 0.6);
+      tl.fromTo('.dog-svg', { autoAlpha: 0, y: 120 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: 'back.out(1.6)' }, 0.8);
+      blinkAndBounce(body);
+    } else {
+      body.innerHTML = '<div class="play-stage">' +
+        '<div class="runner" style="left:70px">' + catSvg(290) + '</div>' +
+        '<div class="runner" style="right:70px">' + dogSvg(260) + '</div>' +
+        '<div class="heart" style="left:43%;bottom:330px">&#9829;</div>' +
+        '<div class="heart" style="left:56%;bottom:390px">&#9829;</div>' +
+        '<div class="heart" style="left:49%;bottom:450px">&#9829;</div></div>';
+      tl.fromTo('.cat-svg', { x: -80 }, { x: 0, duration: 0.5, ease: 'back.out(1.6)' }, 0.15);
+      tl.fromTo('.dog-svg', { x: 80 }, { x: 0, duration: 0.5, ease: 'back.out(1.6)' }, 0.22);
+      tl.to('.cat-svg', { x: 70, duration: 1.2, ease: 'power2.inOut' }, 1.0);
+      tl.to('.dog-svg', { x: -70, duration: 1.2, ease: 'power2.inOut' }, 1.0);
+      document.querySelectorAll('.heart').forEach(function (h, idx) {
+        tl.fromTo(h, { autoAlpha: 0, y: 30, scale: 0.4 }, { autoAlpha: 1, y: -60, scale: 1, duration: 0.7, ease: 'back.out(2)' }, 1.4 + idx * 0.25);
+        tl.to(h, { y: -220, autoAlpha: 0, duration: 1.1, ease: 'power1.out' }, 2.2 + idx * 0.25);
+      });
+      blinkAndBounce(body);
+    }
+  }
+
+  function buildHook() {
+    body.innerHTML = '<div class="hook-stage">' + catSvg(330) + '</div>';
+    tl.fromTo('.hook-stage .cat-svg', { y: 120, scale: 0.6 }, { y: 0, scale: 1, duration: 0.55, ease: 'back.out(1.6)' }, 0.15);
+    tl.to('.hook-stage .cat-svg', { rotation: -4, duration: 0.8, yoyo: true, repeat: -1, ease: 'sine.inOut', transformOrigin: '50% 90%' }, 1.2);
+    blinkAndBounce(body);
+  }
+
+  function buildOutro() {
+    body.innerHTML = '<div class="outro">' + catSvg(290) +
+      '<div class="pill">' + esc(SPEC.handle) + '</div>' +
+      '<div class="note">' + esc(sc.kicker || '') + '</div>' +
+      '<div class="star" style="left:8%;top:18%">&#9733;</div>' +
+      '<div class="star" style="right:8%;top:10%">&#9733;</div></div>';
+    tl.fromTo('.outro .cat-svg', { y: 90, scale: 0.6 }, { y: 0, scale: 1, duration: 0.55, ease: 'back.out(1.6)' }, 0.1);
+    tl.fromTo('.pill', { scale: 0.6, y: 30 }, { scale: 1, y: 0, duration: 0.5, ease: 'back.out(2)' }, 0.3);
+    tl.to('.pill', { scale: 1.06, duration: 0.6, yoyo: true, repeat: -1, ease: 'sine.inOut' }, 1.3);
+    tl.fromTo('.note', { y: 20 }, { y: 0, duration: 0.4, ease: 'power2.out' }, 0.5);
+    tl.fromTo('.star', { autoAlpha: 0, scale: 0.2, rotation: -40 }, { autoAlpha: 1, scale: 1, rotation: 0, duration: 0.6, ease: 'back.out(2.4)', stagger: 0.15 }, 0.9);
+    blinkAndBounce(body);
+  }
+})();
+</script>
+</body></html>

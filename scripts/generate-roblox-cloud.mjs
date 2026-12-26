@@ -16,6 +16,13 @@ const accountId = required('R2_ACCOUNT_ID');
 const bucket = process.env.R2_BUCKET_NAME || 'dailybyte-video-storage';
 const publicBase = (process.env.R2_PUBLIC_URL || 'https://pub-994ab50f9b92ceb5b31e55bb993fba3e.r2.dev').replace(/\/$/, '');
 const bgKey = process.env.ROBLOX_BG_R2_KEY || 'assets/roblox_bg.mp4';
+const LOCAL_BG_CANDIDATES = [
+  process.env.ROBLOX_BG_LOCAL,
+  path.resolve('assets/backgrounds/clipnest7876.mp4'),
+  path.resolve('assets/backgrounds/clipnest.mp4'),
+  path.resolve('assets/backgrounds/default.mp4'),
+  'D:/roblox-pool/assets/roblox_bg.mp4',
+].filter(Boolean);
 
 const s3 = new S3Client({
   region: 'auto',
@@ -47,40 +54,166 @@ const STORIES = [
   },
 ];
 
+function escapeDrawtext(text) {
+  return String(text)
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/:/g, '\\:')
+    .replace(/%/g, '\\%')
+    .replace(/\[/g, '\\[')
+    .replace(/\]/g, '\\]')
+    .replace(/\{/g, '\\{')
+    .replace(/\}/g, '\\}')
+    .replace(/;/g, '\\;')
+    .replace(/\r?\n/g, ' ');
+}
+
+function escapeFilterPath(filePath) {
+  return filePath.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
+}
+
+function resolveFont() {
+  const windir = process.env.WINDIR || 'C:/Windows';
+  const candidates = [
+    process.env.DRAWTEXT_FONT,
+    path.join(windir, 'Fonts', 'arialbd.ttf'),
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+    '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
+  }
+  throw new Error(`No drawtext font found. Set DRAWTEXT_FONT to a .ttf path. Checked: ${candidates.join(', ')}`);
+}
+
+function wrapText(text, maxChars, maxLines) {
+  const words = String(text).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  const allLines = [];
+  let current = '';
+  for (const rawWord of words) {
+    let word = rawWord;
+    while (word.length > maxChars) {
+      if (current) { allLines.push(current); current = ''; }
+      allLines.push(word.slice(0, maxChars));
+      word = word.slice(maxChars);
+    }
+    if (!word) continue;
+    const candidate = current ? `${current} ${word}` : word;
+    if (candidate.length <= maxChars) current = candidate;
+    else {
+      if (current) allLines.push(current);
+      current = word;
+    }
+  }
+  if (current) allLines.push(current);
+  if (allLines.length === 0) return [''];
+  if (allLines.length <= maxLines) return allLines;
+  const kept = allLines.slice(0, maxLines);
+  const last = kept[maxLines - 1];
+  kept[maxLines - 1] = last.length >= maxChars ? `${last.slice(0, maxChars - 1)}…` : `${last}…`;
+  return kept;
+}
+
+function drawtext(label, nextLabel, text, fontSize, color, y, extra = {}) {
+  const options = [
+    `text='${escapeDrawtext(text)}'`,
+    `fontfile='${escapeFilterPath(resolveFont())}'`,
+    `fontsize=${fontSize}`,
+    `fontcolor=${color}`,
+    'x=(w-text_w)/2',
+    `y=${y}`,
+    `borderw=${extra.borderw ?? 6}`,
+    `bordercolor=${extra.bordercolor ?? 'black'}`,
+    'shadowcolor=black@0.6',
+    'shadowx=2',
+    'shadowy=2',
+  ];
+  if (extra.box !== false) {
+    options.push('box=1', `boxcolor=${extra.boxcolor ?? 'black@0.55'}`, `boxborderw=${extra.boxborderw ?? 14}`);
+  }
+  if (extra.enable) options.push(`enable='${extra.enable}'`);
+  return `[${label}]drawtext=${options.join(':')}[${nextLabel}]`;
+}
+
 async function ensureBg(dest) {
-  if (fs.existsSync(dest)) return;
+  if (fs.existsSync(dest) && fs.statSync(dest).size > 1024) return;
   try {
     const res = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: bgKey }));
     await pipeline(res.Body, fs.createWriteStream(dest));
-    return;
+    if (fs.existsSync(dest) && fs.statSync(dest).size > 1024) return;
   } catch (err) {
     const isMissing = err?.name === 'NoSuchKey' || err?.Code === 'NoSuchKey' || err?.$metadata?.httpStatusCode === 404;
     if (!isMissing) throw err;
   }
 
-  console.log(`Background key ${bgKey} missing in R2; generating fallback loop...`);
-  execFileSync('ffmpeg', [
-    '-y',
-    '-f', 'lavfi',
-    '-i', 'color=c=0x111528:s=1080x1920:r=30:d=12',
-    '-f', 'lavfi',
-    '-i', 'anoisesrc=c=pink:r=44100:a=0.02:d=12',
-    '-vf', "geq=r='17+24*sin(2*PI*(X/1080+T/6))':g='21+18*cos(2*PI*(Y/1920+T/8))':b='40+35*sin(2*PI*((X+Y)/1500+T/5))'",
-    '-c:v', 'libx264',
-    '-preset', 'veryfast',
-    '-pix_fmt', 'yuv420p',
-    '-c:a', 'aac',
-    '-shortest',
-    dest,
-  ], { stdio: 'inherit' });
+  // No dark solid fallback: use a real local background if present, otherwise fail loudly.
+  for (const candidate of LOCAL_BG_CANDIDATES) {
+    if (candidate && fs.existsSync(candidate) && fs.statSync(candidate).size > 1024) {
+      fs.copyFileSync(candidate, dest);
+      try {
+        await s3.send(new PutObjectCommand({
+          Bucket: bucket,
+          Key: bgKey,
+          Body: fs.readFileSync(dest),
+          ContentType: 'video/mp4',
+        }));
+        console.log(`Uploaded local background to R2: ${bgKey}`);
+      } catch (uploadErr) {
+        console.warn(`Could not upload local background to R2: ${uploadErr.message}`);
+      }
+      return;
+    }
+  }
 
-  await s3.send(new PutObjectCommand({
-    Bucket: bucket,
-    Key: bgKey,
-    Body: fs.readFileSync(dest),
-    ContentType: 'video/mp4',
-  }));
-  console.log(`Uploaded fallback background to R2: ${bgKey}`);
+  throw new Error(
+    `No background video found in R2 (${bgKey}) or locally. Refusing to generate a blank screen. ` +
+    `Upload assets/roblox_bg.mp4 to R2 key ${bgKey}, or set ROBLOX_BG_LOCAL to a local .mp4 path.`
+  );
+}
+
+function buildFilterGraph(story, duration, hue = 325) {
+  const parts = [
+    `[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30,eq=gamma=1.45:brightness=0.08:saturation=1.35:contrast=1.04,hue=h=${hue}[bgv]`,
+  ];
+
+  // Queue all text lines: title (y=260 max 2 lines), captions (y=1220 max 3 lines), handle (y=1580)
+  const items = [];
+  wrapText(story.title, 26, 2).forEach((line, index) => {
+    items.push({ text: line, fontSize: 44, color: '0xFDE047', y: 260 + index * 56, extra: { borderw: 4, boxcolor: 'black@0.62', boxborderw: 14 } });
+  });
+
+  const slot = duration / Math.max(1, story.lines.length);
+  story.lines.forEach((line, lineIndex) => {
+    const start = lineIndex * slot;
+    const end = lineIndex === story.lines.length - 1 ? duration : (lineIndex + 1) * slot - 0.02;
+    wrapText(line, 22, 3).forEach((wrappedLine, wrappedIndex) => {
+      items.push({
+        text: wrappedLine,
+        fontSize: 54,
+        color: 'white',
+        y: 1220 + wrappedIndex * 68,
+        extra: { borderw: 6, enable: `between(t,${start.toFixed(2)},${end.toFixed(2)})` },
+      });
+    });
+  });
+
+  items.push({
+    text: '@clipnest7876',
+    fontSize: 32,
+    color: 'white@0.55',
+    y: 1580,
+    extra: { box: false, borderw: 2, bordercolor: 'black@0.4' },
+  });
+
+  let current = 'bgv';
+  items.forEach((item, index) => {
+    const next = index === items.length - 1 ? 'final' : `t${index}`;
+    parts.push(drawtext(current, next, item.text, item.fontSize, item.color, item.y, item.extra));
+    current = next;
+  });
+  return parts.join(';');
 }
 
 const story = STORIES[Math.floor(Math.random() * STORIES.length)];
@@ -92,15 +225,16 @@ const outPath = path.join(workDir, `out_${Date.now()}.mp4`);
 await ensureBg(bgPath);
 
 const duration = 20;
-const text = story.lines.join('\\n\\n').replace(/[':]/g, '');
-const drawtext = `drawtext=text='${text}':fontcolor=white:fontsize=54:x=(w-text_w)/2:y=(h-text_h)/2:box=1:boxcolor=black@0.55:boxborderw=24:line_spacing=18`;
+const filterGraph = buildFilterGraph(story, duration);
 
 execFileSync('ffmpeg', [
   '-y',
   '-stream_loop', '-1',
   '-i', bgPath,
+  '-filter_complex', filterGraph,
+  '-map', '[final]',
+  '-map', '0:a:0?',
   '-t', String(duration),
-  '-vf', `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,${drawtext}`,
   '-c:v', 'libx264',
   '-preset', 'fast',
   '-pix_fmt', 'yuv420p',

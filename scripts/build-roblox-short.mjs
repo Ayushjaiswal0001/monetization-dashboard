@@ -13,15 +13,29 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { createWriteStream, readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
+import { createWriteStream, readFileSync, writeFileSync, mkdirSync, existsSync, rmSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { hasSameDaySchedule } from '../lib/content-schedule-store.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+
+// Load the schedule store lazily so local rendering works without DB/TS setup
+async function loadHasSameDaySchedule() {
+  const candidates = ['../lib/content-schedule-store.js', '../lib/content-schedule-store.ts'];
+  let lastError = null;
+  for (const specifier of candidates) {
+    try {
+      const mod = await import(specifier);
+      if (typeof mod.hasSameDaySchedule === 'function') return mod.hasSameDaySchedule;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error('hasSameDaySchedule export not found');
+}
 
 // Configuration
 const CHANNELS = {
@@ -154,22 +168,13 @@ function getAvailableClips(mood) {
     return [];
   }
 
-  const files = [];
   try {
-    const dirFiles = spawnSync('dir', ['/b', clipDir], { encoding: 'utf8', shell: true });
-    for (const line of dirFiles.stdout.split('\r\n')) {
-      if (line.endsWith('.mp4') || line.endsWith('.mov')) {
-        const name = line.trim().split(' ').pop();
-        if (name) {
-          files.push(join(clipDir, name));
-        }
-      }
-    }
-  } catch (e) {
-    // Directory might not exist or be empty
+    return readdirSync(clipDir)
+      .filter((name) => /\.(mp4|mov)$/i.test(name))
+      .map((name) => join(clipDir, name));
+  } catch {
+    return [];
   }
-
-  return files;
 }
 
 /**
@@ -197,7 +202,15 @@ function selectClip(mood, usedClips = new Set()) {
     return selected;
   }
 
-  // Fallback to background
+  // Fallback: channel asset in the project always beats the shared pool background
+  const channelBgs = [
+    process.env.BACKGROUND_CLIPNEST7876,
+    join(process.cwd(), 'assets', 'backgrounds', 'clipnest7876.mp4'),
+    join(process.cwd(), 'assets', 'backgrounds', 'clipnest.mp4'),
+  ].filter(Boolean);
+  for (const candidate of channelBgs) {
+    if (existsSync(candidate) && statSync(candidate).size > 1024) return candidate;
+  }
   const bgPath = join(ROBLOX_POOL_DIR, 'assets', 'roblox_bg.mp4');
   return bgPath;
 }
@@ -206,7 +219,7 @@ function selectClip(mood, usedClips = new Set()) {
  * Escape text for ffmpeg drawtext filter
  */
 function escapeDrawtext(text) {
-  return text
+  return String(text)
     .replace(/\\/g, '\\\\')
     .replace(/'/g, "\\'")
     .replace(/:/g, '\\:')
@@ -214,7 +227,61 @@ function escapeDrawtext(text) {
     .replace(/\[/g, '\\[')
     .replace(/\]/g, '\\]')
     .replace(/\{/g, '\\{')
-    .replace(/\}/g, '\\}');
+    .replace(/\}/g, '\\}')
+    .replace(/;/g, '\\;')
+    .replace(/\r?\n/g, ' ');
+}
+
+function escapeFilterPath(filePath) {
+  return filePath.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
+}
+
+function resolveFont() {
+  const windir = process.env.WINDIR || 'C:/Windows';
+  const candidates = [
+    process.env.DRAWTEXT_FONT,
+    join(windir, 'Fonts', 'arialbd.ttf'),
+    join(windir, 'Fonts', 'segoeuib.ttf'),
+    join(windir, 'Fonts', 'arial.ttf'),
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+    '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
+    '/Library/Fonts/Arial Bold.ttf',
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
+  }
+  throw new Error(`No drawtext font found. Set DRAWTEXT_FONT to a .ttf path. Checked: ${candidates.join(', ')}`);
+}
+
+// Word-wrap text into lines of at most maxChars, capped to maxLines.
+function wrapText(text, maxChars, maxLines) {
+  const words = String(text).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  const allLines = [];
+  let current = '';
+  for (const rawWord of words) {
+    let word = rawWord;
+    while (word.length > maxChars) {
+      if (current) { allLines.push(current); current = ''; }
+      allLines.push(word.slice(0, maxChars));
+      word = word.slice(maxChars);
+    }
+    if (!word) continue;
+    const candidate = current ? `${current} ${word}` : word;
+    if (candidate.length <= maxChars) current = candidate;
+    else {
+      if (current) allLines.push(current);
+      current = word;
+    }
+  }
+  if (current) allLines.push(current);
+  if (allLines.length === 0) return [''];
+  if (allLines.length <= maxLines) return allLines;
+  const kept = allLines.slice(0, maxLines);
+  const last = kept[maxLines - 1];
+  kept[maxLines - 1] = last.length >= maxChars ? `${last.slice(0, maxChars - 1)}…` : `${last}…`;
+  return kept;
 }
 
 /**
@@ -268,7 +335,7 @@ async function generateTtsAudio(text, language, outputPath, dryRun = false) {
  * Build the composite video using FFmpeg
  * Duration is based on text length (roughly 2-3 words per second)
  */
-async function buildVideo(mp4Path, audioPath, outputPath, text, dryRun = false, duration = 15, bgmPath = null) {
+async function buildVideo(mp4Path, audioPath, outputPath, text, dryRun = false, duration = 15, bgmPath = null, handle = '@clipnest7876') {
   if (dryRun) {
     console.log('[DRY RUN] Would run FFmpeg composite for:', outputPath);
     console.log('[DRY RUN] Text overlay:', text);
@@ -278,11 +345,24 @@ async function buildVideo(mp4Path, audioPath, outputPath, text, dryRun = false, 
     return;
   }
 
-  // Escape text for drawtext filter
-  const escapedText = escapeDrawtext(text);
+  // Fail loudly instead of rendering a blank screen if the clip/background is missing
+  if (!mp4Path || !existsSync(mp4Path) || statSync(mp4Path).size <= 1024) {
+    throw new Error(`[FFmpeg] Background/clip not found or empty: ${mp4Path}. Refusing to render a blank screen.`);
+  }
 
-  // Build drawtext filter - center text on screen with background box
-  const drawtextFilter = `drawtext=text='${escapedText}':fontsize=72:fontcolor=white:x=(w-text_w)/2:y=(h-text_h)/2:box=1:boxcolor=black@0.5:boxborderw=20`;
+  // Wrapped top title pill (y=260, max 2 lines) + subtle @handle (y=1580)
+  const fontFile = resolveFont();
+  const escapedFont = escapeFilterPath(fontFile);
+  const titleLines = wrapText(text, 26, 2);
+  const drawtextFilters = titleLines.map((line, index) => {
+    const escapedLine = escapeDrawtext(line);
+    const y = 260 + index * 56;
+    return `drawtext=text='${escapedLine}':fontfile='${escapedFont}':fontsize=44:fontcolor=white:x=(w-text_w)/2:y=${y}:borderw=4:bordercolor=black:box=1:boxcolor=black@0.62:boxborderw=14:shadowcolor=black:shadowx=2:shadowy=2`;
+  });
+  drawtextFilters.push(
+    `drawtext=text='${escapeDrawtext(handle)}':fontfile='${escapedFont}':fontsize=32:fontcolor=white@0.55:x=(w-text_w)/2:y=1580:borderw=2:bordercolor=black@0.4`
+  );
+  const drawtextFilter = drawtextFilters.join(',');
 
   // Build the filter complex with optional BGM
   let args;
@@ -298,8 +378,8 @@ async function buildVideo(mp4Path, audioPath, outputPath, text, dryRun = false, 
         '-y',
         '-i', mp4Path,
         '-i', audioPath,
-        '-i', actualBgmPath,
         '-stream_loop', '-1',  // Loop BGM indefinitely
+        '-i', actualBgmPath,
         '-t', String(duration),
         '-vf', `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,${drawtextFilter}`,
         '-af', `amix=inputs=2:duration=first:dropout_transition=2`,
@@ -339,8 +419,8 @@ async function buildVideo(mp4Path, audioPath, outputPath, text, dryRun = false, 
     args = [
       '-y',
       '-i', mp4Path,
-      '-i', actualBgmPath,
       '-stream_loop', '-1',  // Loop BGM indefinitely
+      '-i', actualBgmPath,
       '-t', String(duration),
       '-vf', `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,${drawtextFilter}`,
       '-c:v', 'libx264',
@@ -359,7 +439,7 @@ async function buildVideo(mp4Path, audioPath, outputPath, text, dryRun = false, 
     args = [
       '-y',
       '-i', mp4Path,
-      '-vf', `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30`,
+      '-vf', `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,${drawtextFilter}`,
       '-c:v', 'libx264',
       '-preset', 'veryfast',
       '-crf', '23',
@@ -552,6 +632,9 @@ async function main() {
 
   const clipPath = selectClip(currentMood, usedClips);
   console.log(`[Clip] Selected: ${clipPath}`);
+  if (!existsSync(clipPath)) {
+    throw new Error(`[Clip] No clip or fallback background found: ${clipPath}. Refusing to render a blank screen.`);
+  }
 
   // Generate TTS audio for the hook (if available) or for each beat
   const tempDir = join(tmpdir(), `roblox-short-${timestamp}`);
@@ -560,10 +643,16 @@ async function main() {
   // Same-day deduplication guard: check if there's already a schedule for this channel+date
   const today = new Date();
   const localDate = today.toISOString().split('T')[0]; // YYYY-MM-DD format
-  const hasDuplicate = await hasSameDaySchedule(
-    channelConfig.channel,
-    localDate
-  );
+  let hasDuplicate = false;
+  try {
+    const hasSameDaySchedule = await loadHasSameDaySchedule();
+    hasDuplicate = await hasSameDaySchedule(
+      channelConfig.channel,
+      localDate
+    );
+  } catch (dbError) {
+    console.warn(`[Dedup] Database check unavailable, continuing: ${dbError.message}`);
+  }
   if (hasDuplicate) {
     console.error(`[Dedup] Skipping: Already have a schedule for ${channelConfig.channel} on ${localDate}`);
     process.exit(1);
@@ -583,7 +672,10 @@ async function main() {
 
   // Build the final video
   const outputPath = join(tempDir, 'output.mp4');
-  await buildVideo(clipPath, audioPath, outputPath, hookText, dryRun);
+  const duration = Math.min(MAX_DURATION, Math.max(5, Math.ceil(hookText.length / 12)));
+  const bgmPath = getBgmPath(options.bgm);
+  const handle = channelConfig.channel === 'natkhat-toons' ? '@natkhattoons' : '@clipnest7876';
+  await buildVideo(clipPath, audioPath, outputPath, hookText, dryRun, duration, bgmPath, handle);
 
   // Read and display video info before validation
   if (existsSync(outputPath)) {
