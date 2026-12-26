@@ -167,11 +167,22 @@ function generateContent(channelKey) {
   };
 }
 
+// Helper function to get today's date in IST (Asia/Kolkata)
+function getISTToday() {
+  const now = new Date();
+  // IST is UTC+5:30
+  const istTime = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+  const year = istTime.getUTCFullYear();
+  const month = String(istTime.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(istTime.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 // Check if content was already posted today for this channel
 async function checkDuplicatePost(channelKey) {
   // Try database check first (primary source of truth for deduplicating)
   try {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getISTToday();
     const channelConfig = CHANNELS[channelKey];
     if (channelConfig && channelConfig.channelId) {
       // Check for any existing schedule for this channel on the same day
@@ -188,7 +199,7 @@ async function checkDuplicatePost(channelKey) {
   }
 
   // File-based fallback check
-  const markerFile = join(tmpdir(), `.posted_${channelKey}_${new Date().toISOString().split('T')[0]}`);
+  const markerFile = join(tmpdir(), `.posted_${channelKey}_${getISTToday()}`);
   try {
     readFileSync(markerFile);
     return true; // Already posted today (file-based)
@@ -199,7 +210,7 @@ async function checkDuplicatePost(channelKey) {
 
 // Mark channel as posted today
 function markAsPosted(channelKey) {
-  const markerFile = join(tmpdir(), `.posted_${channelKey}_${new Date().toISOString().split('T')[0]}`);
+  const markerFile = join(tmpdir(), `.posted_${channelKey}_${getISTToday()}`);
   createWriteStream(markerFile).end('posted');
 }
 
