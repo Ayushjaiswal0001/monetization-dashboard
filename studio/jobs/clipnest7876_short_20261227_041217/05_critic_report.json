@@ -1,0 +1,92 @@
+{
+  "status": "PASS",
+  "channel": "clipnest7876",
+  "format": "short",
+  "render": "04_render.mp4",
+  "uploadBlocked": false,
+  "failedStage": null,
+  "reasons": [],
+  "checks": [
+    {
+      "name": "resolution",
+      "pass": true,
+      "detail": "got 1080x1920, expected 1080x1920"
+    },
+    {
+      "name": "video_stream",
+      "pass": true,
+      "detail": "video codec h264"
+    },
+    {
+      "name": "audio_stream",
+      "pass": true,
+      "detail": "audio codec aac, 44100 Hz"
+    },
+    {
+      "name": "duration_matches_audio",
+      "pass": true,
+      "detail": "render 24.00s vs audio manifest 24.00s (tolerance 0.5s)"
+    },
+    {
+      "name": "narration_audible",
+      "pass": true,
+      "detail": "mean_volume -19.8 dB, max_volume -2.1 dB (need mean > -45 dB and max > -30 dB)"
+    },
+    {
+      "name": "dialogue_lines_present",
+      "pass": true,
+      "detail": "6 narration lines in audio manifest"
+    },
+    {
+      "name": "frame_not_blank_t1",
+      "pass": true,
+      "detail": "t=1s: lumaVariance 648.1, nonBlack 0.995, opaque 1"
+    },
+    {
+      "name": "frame_not_blank_t12",
+      "pass": true,
+      "detail": "t=12s: lumaVariance 576.27, nonBlack 0.957, opaque 1"
+    },
+    {
+      "name": "frame_not_blank_t23",
+      "pass": true,
+      "detail": "t=23s: lumaVariance 725.27, nonBlack 0.998, opaque 1"
+    }
+  ],
+  "metrics": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "duration": 24,
+    "expectedDuration": 24,
+    "sizeBytes": 16758580,
+    "audioLevels": {
+      "meanDb": -19.8,
+      "maxDb": -2.1
+    },
+    "frames": [
+      {
+        "t": 1,
+        "meanLuma": 76.56,
+        "lumaVariance": 648.1,
+        "nonBlackRatio": 0.995,
+        "opaqueRatio": 1
+      },
+      {
+        "t": 12,
+        "meanLuma": 68.34,
+        "lumaVariance": 576.27,
+        "nonBlackRatio": 0.957,
+        "opaqueRatio": 1
+      },
+      {
+        "t": 23,
+        "meanLuma": 99.34,
+        "lumaVariance": 725.27,
+        "nonBlackRatio": 0.998,
+        "opaqueRatio": 1
+      }
+    ]
+  },
+  "generatedAt": "2026-12-26T22:49:25.369Z"
+}

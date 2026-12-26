@@ -1,0 +1,45 @@
+{
+  "policy": "bgm.mp3 is used ONLY when theme is heroic. Every other theme uses the matching channel track.",
+  "heroic": {
+    "file": "D:/roblox-pool/assets/bgm.mp3",
+    "altFiles": ["assets/bgm/heroic.mp3"],
+    "title": "Dreamcore/Weirdcore Liminal Space Music (heroic theme)",
+    "artist": "Summer Hartlaub",
+    "license": "local hero track",
+    "attribution": ""
+  },
+  "channels": {
+    "nexusnode": {
+      "theme": "tech",
+      "file": "assets/bgm/nexusnode_tech.mp3",
+      "title": "Tech Live",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "attribution": "\"Tech Live\" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 https://creativecommons.org/licenses/by/4.0/"
+    },
+    "academic_biohacker": {
+      "theme": "science",
+      "file": "assets/bgm/academic_biohacker_science.mp3",
+      "title": "Equatorial Complex",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "attribution": "\"Equatorial Complex\" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 https://creativecommons.org/licenses/by/4.0/"
+    },
+    "natkhat_toons": {
+      "theme": "kids",
+      "file": "assets/bgm/natkhat_toons_kids.mp3",
+      "title": "Fluffing a Duck",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "attribution": "\"Fluffing a Duck\" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 https://creativecommons.org/licenses/by/4.0/"
+    },
+    "clipnest7876": {
+      "theme": "hacks",
+      "file": "assets/bgm/clipnest7876_hacks.mp3",
+      "title": "Quirky Dog",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "attribution": "\"Quirky Dog\" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 https://creativecommons.org/licenses/by/4.0/"
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "note": "Background music tracks. bgm.mp3 (D:/roblox-pool/assets/bgm.mp3) is reserved ONLY for the heroic theme.",
+  "tracks": [
+    {
+      "file": "nexusnode_tech.mp3",
+      "title": "Tech Live",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Tech%20Live.mp3",
+      "attribution": "\"Tech Live\" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 https://creativecommons.org/licenses/by/4.0/"
+    },
+    {
+      "file": "academic_biohacker_science.mp3",
+      "title": "Equatorial Complex",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Equatorial%20Complex.mp3",
+      "attribution": "\"Equatorial Complex\" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 https://creativecommons.org/licenses/by/4.0/"
+    },
+    {
+      "file": "natkhat_toons_kids.mp3",
+      "title": "Fluffing a Duck",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Fluffing%20a%20Duck.mp3",
+      "attribution": "\"Fluffing a Duck\" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 https://creativecommons.org/licenses/by/4.0/"
+    },
+    {
+      "file": "clipnest7876_hacks.mp3",
+      "title": "Quirky Dog",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Quirky%20Dog.mp3",
+      "attribution": "\"Quirky Dog\" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 https://creativecommons.org/licenses/by/4.0/"
+    },
+    {
+      "file": "clipnest7876_carefree.mp3",
+      "title": "Carefree",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Carefree.mp3",
+      "attribution": "\"Carefree\" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 https://creativecommons.org/licenses/by/4.0/"
+    }
+  ]
+}

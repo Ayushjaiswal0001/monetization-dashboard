@@ -1,0 +1,179 @@
+{
+  "channel": "clipnest7876",
+  "format": "short",
+  "totalDuration": 24,
+  "audioFile": "audio.m4a",
+  "theme": "hacks",
+  "bgm": {
+    "path": "D:\\monetization-dashboard\\assets\\bgm\\clipnest7876_hacks.mp3",
+    "title": "Quirky Dog",
+    "artist": "Kevin MacLeod",
+    "license": "CC BY 4.0",
+    "attribution": "\"Quirky Dog\" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 https://creativecommons.org/licenses/by/4.0/",
+    "duckDb": -21.5
+  },
+  "voiceCheck": {
+    "meanDb": -26.5,
+    "maxDb": -4.4
+  },
+  "audioLevels": {
+    "meanDb": -19.8,
+    "maxDb": -1.7
+  },
+  "shots": [
+    {
+      "id": "shot_01",
+      "start": 0,
+      "end": 3.5,
+      "duration": 3.5
+    },
+    {
+      "id": "shot_02",
+      "start": 3.5,
+      "end": 7.5,
+      "duration": 4
+    },
+    {
+      "id": "shot_03",
+      "start": 7.5,
+      "end": 11.5,
+      "duration": 4
+    },
+    {
+      "id": "shot_04",
+      "start": 11.5,
+      "end": 15.5,
+      "duration": 4
+    },
+    {
+      "id": "shot_05",
+      "start": 15.5,
+      "end": 19.5,
+      "duration": 4
+    },
+    {
+      "id": "shot_06",
+      "start": 19.5,
+      "end": 24,
+      "duration": 4.5
+    }
+  ],
+  "lines": [
+    {
+      "id": "l1",
+      "shotId": "shot_01",
+      "speaker": "narrator",
+      "voice": "en-US-AvaNeural",
+      "emotion": "shocked",
+      "text": "Rock hard avocado?",
+      "start": 0.12,
+      "end": 1.992,
+      "duration": 1.872,
+      "atempo": 1,
+      "rate": 10,
+      "pitch": 18
+    },
+    {
+      "id": "l2",
+      "shotId": "shot_02",
+      "speaker": "pip",
+      "voice": "en-US-MichelleNeural",
+      "emotion": "excited",
+      "text": "I need guacamole now!",
+      "start": 3.62,
+      "end": 5.78,
+      "duration": 2.16,
+      "atempo": 1,
+      "rate": 14,
+      "pitch": 18
+    },
+    {
+      "id": "l3",
+      "shotId": "shot_03",
+      "speaker": "milo",
+      "voice": "en-US-RogerNeural",
+      "emotion": "neutral",
+      "text": "Grab a paper bag.",
+      "start": 7.62,
+      "end": 9.732,
+      "duration": 2.112,
+      "atempo": 1,
+      "rate": 4,
+      "pitch": -2
+    },
+    {
+      "id": "l4",
+      "shotId": "shot_04",
+      "speaker": "pip",
+      "voice": "en-US-MichelleNeural",
+      "emotion": "excited",
+      "text": "Add a banana inside.",
+      "start": 11.62,
+      "end": 13.828,
+      "duration": 2.208,
+      "atempo": 1,
+      "rate": 14,
+      "pitch": 18
+    },
+    {
+      "id": "l5",
+      "shotId": "shot_05",
+      "speaker": "milo",
+      "voice": "en-US-RogerNeural",
+      "emotion": "neutral",
+      "text": "Seal it up tight.",
+      "start": 15.62,
+      "end": 17.636,
+      "duration": 2.016,
+      "atempo": 1,
+      "rate": 4,
+      "pitch": -2
+    },
+    {
+      "id": "l6",
+      "shotId": "shot_06",
+      "speaker": "narrator",
+      "voice": "en-US-AvaNeural",
+      "emotion": "excited",
+      "text": "Ripe in ten minutes!",
+      "start": 19.62,
+      "end": 21.492,
+      "duration": 1.872,
+      "atempo": 1,
+      "rate": 12,
+      "pitch": 12
+    }
+  ],
+  "sfx": [
+    {
+      "cue": "whoosh",
+      "at": 0.05,
+      "shotId": "shot_01"
+    },
+    {
+      "cue": "pop",
+      "at": 3.55,
+      "shotId": "shot_02"
+    },
+    {
+      "cue": "ding",
+      "at": 7.55,
+      "shotId": "shot_03"
+    },
+    {
+      "cue": "click",
+      "at": 11.55,
+      "shotId": "shot_04"
+    },
+    {
+      "cue": "riser",
+      "at": 15.55,
+      "shotId": "shot_05"
+    },
+    {
+      "cue": "ding",
+      "at": 19.55,
+      "shotId": "shot_06"
+    }
+  ]
+}

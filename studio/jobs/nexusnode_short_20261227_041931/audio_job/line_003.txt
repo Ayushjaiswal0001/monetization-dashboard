@@ -1,0 +1,1 @@
+Use dotenv instead for safety.

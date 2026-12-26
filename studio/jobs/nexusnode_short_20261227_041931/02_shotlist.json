@@ -1,0 +1,157 @@
+{
+  "provider": "gemini",
+  "channel": "nexusnode",
+  "format": "short",
+  "topic": "",
+  "title": "Stop Hardcoding API Keys",
+  "theme": "tech",
+  "totalDuration": 24,
+  "shots": [
+    {
+      "id": "shot_01",
+      "duration": 4,
+      "templateType": "hook",
+      "onScreenText": {
+        "kicker": "SECURITY ALERT",
+        "title": "Exposed API Keys?",
+        "note": "Fix it in 20 seconds"
+      },
+      "shotType": "wide",
+      "cameraMove": "slow_zoom_in",
+      "cutType": "hard_cut",
+      "sfxCue": "riser",
+      "characters": [
+        {
+          "id": "bolt",
+          "expression": "shocked",
+          "side": "left"
+        }
+      ]
+    },
+    {
+      "id": "shot_02",
+      "duration": 4,
+      "templateType": "code",
+      "onScreenText": {
+        "kicker": "BAD PRACTICE",
+        "title": "Hardcoded Key",
+        "code": [
+          "API_KEY = \"sk-12345\"",
+          "print(API_KEY)",
+          "OK: Use env vars"
+        ]
+      },
+      "shotType": "medium",
+      "cameraMove": "static",
+      "cutType": "whip_pan",
+      "sfxCue": "click",
+      "characters": [
+        {
+          "id": "bolt",
+          "expression": "neutral",
+          "side": "left"
+        }
+      ]
+    },
+    {
+      "id": "shot_03",
+      "duration": 4,
+      "templateType": "code",
+      "onScreenText": {
+        "kicker": "BEST PRACTICE",
+        "title": "Load Env",
+        "code": [
+          "import os",
+          "from dotenv import load_dotenv",
+          "load_dotenv()"
+        ]
+      },
+      "shotType": "closeup",
+      "cameraMove": "slow_zoom_out",
+      "cutType": "hard_cut",
+      "sfxCue": "pop",
+      "characters": [
+        {
+          "id": "byte",
+          "expression": "happy",
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "id": "shot_04",
+      "duration": 4,
+      "templateType": "diagram",
+      "onScreenText": {
+        "kicker": "FLOW",
+        "title": "Secure Access",
+        "nodes": [
+          ".env file",
+          "os.getenv()",
+          "Safe AI App"
+        ]
+      },
+      "shotType": "medium",
+      "cameraMove": "pan_left",
+      "cutType": "zoom_cut",
+      "sfxCue": "whoosh",
+      "characters": [
+        {
+          "id": "bolt",
+          "expression": "neutral",
+          "side": "left"
+        }
+      ]
+    },
+    {
+      "id": "shot_05",
+      "duration": 4,
+      "templateType": "steps",
+      "onScreenText": {
+        "kicker": "ACTION",
+        "title": "Quick Steps",
+        "steps": [
+          "Create .env",
+          "Add to gitignore",
+          "Run python app"
+        ]
+      },
+      "shotType": "wide",
+      "cameraMove": "static",
+      "cutType": "hard_cut",
+      "sfxCue": "ding",
+      "characters": [
+        {
+          "id": "byte",
+          "expression": "happy",
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "id": "shot_06",
+      "duration": 4,
+      "templateType": "outro",
+      "onScreenText": {
+        "kicker": "NEXUSNODE",
+        "title": "Build Smarter AI"
+      },
+      "shotType": "wide",
+      "cameraMove": "slow_zoom_in",
+      "cutType": "flash",
+      "sfxCue": "riser",
+      "characters": [
+        {
+          "id": "bolt",
+          "expression": "happy",
+          "side": "left"
+        },
+        {
+          "id": "byte",
+          "expression": "happy",
+          "side": "right"
+        }
+      ]
+    }
+  ]
+}

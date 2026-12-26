@@ -1,0 +1,154 @@
+{
+  "provider": "gemini",
+  "channel": "natkhat_toons",
+  "format": "short",
+  "topic": "",
+  "title": "Sharing is Caring",
+  "theme": "kids",
+  "totalDuration": 24,
+  "shots": [
+    {
+      "id": "shot_01",
+      "duration": 4,
+      "templateType": "hook",
+      "onScreenText": {
+        "kicker": "Hey Kids",
+        "title": "Who has the toy?",
+        "note": "Watch and see!"
+      },
+      "shotType": "wide",
+      "cameraMove": "slow_zoom_in",
+      "cutType": "hard_cut",
+      "sfxCue": "whoosh",
+      "characters": [
+        {
+          "id": "chip",
+          "expression": "neutral",
+          "side": "left"
+        }
+      ]
+    },
+    {
+      "id": "shot_02",
+      "duration": 4,
+      "templateType": "story",
+      "onScreenText": {
+        "kicker": "Chip",
+        "title": "Playing Alone",
+        "bubble": "My ball!",
+        "character": "chip"
+      },
+      "shotType": "medium",
+      "cameraMove": "static",
+      "cutType": "hard_cut",
+      "sfxCue": "pop",
+      "characters": [
+        {
+          "id": "chip",
+          "expression": "happy",
+          "side": "left"
+        }
+      ]
+    },
+    {
+      "id": "shot_03",
+      "duration": 4,
+      "templateType": "story",
+      "onScreenText": {
+        "kicker": "Pup",
+        "title": "Wants to Play",
+        "bubble": "My turn?",
+        "character": "pup"
+      },
+      "shotType": "closeup",
+      "cameraMove": "slow_zoom_in",
+      "cutType": "hard_cut",
+      "sfxCue": "ding",
+      "characters": [
+        {
+          "id": "pup",
+          "expression": "neutral",
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "id": "shot_04",
+      "duration": 4,
+      "templateType": "story",
+      "onScreenText": {
+        "kicker": "Idea",
+        "title": "Sharing Time",
+        "bubble": "Let us share!",
+        "character": "chip"
+      },
+      "shotType": "medium",
+      "cameraMove": "pan_right",
+      "cutType": "whip_pan",
+      "sfxCue": "boing",
+      "characters": [
+        {
+          "id": "chip",
+          "expression": "happy",
+          "side": "left"
+        },
+        {
+          "id": "pup",
+          "expression": "happy",
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "id": "shot_05",
+      "duration": 4,
+      "templateType": "play",
+      "onScreenText": {
+        "kicker": "Fun",
+        "title": "Playing Together",
+        "play": "chase"
+      },
+      "shotType": "wide",
+      "cameraMove": "slow_zoom_out",
+      "cutType": "hard_cut",
+      "sfxCue": "ding",
+      "characters": [
+        {
+          "id": "chip",
+          "expression": "neutral",
+          "side": "left"
+        },
+        {
+          "id": "pup",
+          "expression": "neutral",
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "id": "shot_06",
+      "duration": 4,
+      "templateType": "outro",
+      "onScreenText": {
+        "kicker": "Lesson",
+        "title": "Share Today"
+      },
+      "shotType": "wide",
+      "cameraMove": "static",
+      "cutType": "hard_cut",
+      "sfxCue": "riser",
+      "characters": [
+        {
+          "id": "chip",
+          "expression": "happy",
+          "side": "left"
+        },
+        {
+          "id": "pup",
+          "expression": "happy",
+          "side": "right"
+        }
+      ]
+    }
+  ]
+}

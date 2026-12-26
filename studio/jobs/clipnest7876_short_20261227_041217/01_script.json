@@ -1,0 +1,75 @@
+{
+  "provider": "gemini",
+  "channel": "clipnest7876",
+  "format": "short",
+  "topic": "",
+  "title": "Instant Avocado Ripener",
+  "caption": "Never wait for avocados to ripen again!",
+  "hashtags": [
+    "#hacks",
+    "#kitchen",
+    "#tips"
+  ],
+  "theme": "hacks",
+  "targetDuration": 24,
+  "characters": [
+    {
+      "id": "pip",
+      "name": "Pip"
+    },
+    {
+      "id": "milo",
+      "name": "Milo"
+    }
+  ],
+  "lines": [
+    {
+      "id": "l1",
+      "shotId": "shot_01",
+      "speaker": "narrator",
+      "text": "Rock hard avocado?",
+      "emotion": "shocked",
+      "pauseMs": 100
+    },
+    {
+      "id": "l2",
+      "shotId": "shot_02",
+      "speaker": "pip",
+      "text": "I need guacamole now!",
+      "emotion": "excited",
+      "pauseMs": 100
+    },
+    {
+      "id": "l3",
+      "shotId": "shot_03",
+      "speaker": "milo",
+      "text": "Grab a paper bag.",
+      "emotion": "neutral",
+      "pauseMs": 100
+    },
+    {
+      "id": "l4",
+      "shotId": "shot_04",
+      "speaker": "pip",
+      "text": "Add a banana inside.",
+      "emotion": "excited",
+      "pauseMs": 100
+    },
+    {
+      "id": "l5",
+      "shotId": "shot_05",
+      "speaker": "milo",
+      "text": "Seal it up tight.",
+      "emotion": "neutral",
+      "pauseMs": 100
+    },
+    {
+      "id": "l6",
+      "shotId": "shot_06",
+      "speaker": "narrator",
+      "text": "Ripe in ten minutes!",
+      "emotion": "excited",
+      "pauseMs": 100
+    }
+  ]
+}

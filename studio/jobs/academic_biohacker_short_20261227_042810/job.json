@@ -1,0 +1,33 @@
+{
+  "jobId": "academic_biohacker_short_20261227_042810",
+  "channel": "academic_biohacker",
+  "format": "short",
+  "topic": "",
+  "startedAt": "2026-12-26T22:58:10.600Z",
+  "stages": {
+    "director": {
+      "ok": true,
+      "exitCode": 0,
+      "seconds": 3.8
+    },
+    "audio": {
+      "ok": true,
+      "exitCode": 0,
+      "seconds": 23.8
+    },
+    "executor": {
+      "ok": true,
+      "exitCode": 0,
+      "seconds": 199.8
+    },
+    "critic": {
+      "ok": true,
+      "exitCode": 0,
+      "seconds": 0.9
+    }
+  },
+  "finishedAt": "2026-12-26T23:01:58.976Z",
+  "status": "PASS",
+  "render": "D:\\monetization-dashboard\\studio\\jobs\\academic_biohacker_short_20261227_042810\\04_render.mp4",
+  "uploadBlocked": false
+}

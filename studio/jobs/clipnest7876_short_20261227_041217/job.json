@@ -1,0 +1,33 @@
+{
+  "jobId": "clipnest7876_short_20261227_041217",
+  "channel": "clipnest7876",
+  "format": "short",
+  "topic": "",
+  "startedAt": "2026-12-26T22:42:17.213Z",
+  "stages": {
+    "director": {
+      "ok": true,
+      "exitCode": 0,
+      "seconds": 4.3
+    },
+    "audio": {
+      "ok": true,
+      "exitCode": 0,
+      "seconds": 25.4
+    },
+    "executor": {
+      "ok": true,
+      "exitCode": 0,
+      "seconds": 395.7
+    },
+    "critic": {
+      "ok": true,
+      "exitCode": 0,
+      "seconds": 2.8
+    }
+  },
+  "finishedAt": "2026-12-26T22:49:25.399Z",
+  "status": "PASS",
+  "render": "D:\\monetization-dashboard\\studio\\jobs\\clipnest7876_short_20261227_041217\\04_render.mp4",
+  "uploadBlocked": false
+}

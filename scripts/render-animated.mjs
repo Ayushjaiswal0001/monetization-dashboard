@@ -13,10 +13,18 @@
  *   node scripts/render-animated.mjs --channel academic_biohacker --format long --duration 600
  *   node scripts/render-animated.mjs --channel natkhat_toons --format short
  *   node scripts/render-animated.mjs --channel clipnest7876 --format short --duration 15
+ *   node scripts/render-animated.mjs --channel nexusnode --format short \
+ *     --spec tmp/specs/nexusnode_20261226.json --audio tmp/audio_nexusnode.m4a
  *
  * Options: --channel --format short|long --duration <sec> --out <mp4>
- *          --voice <audio> --bgm <audio> --bg <video> --encoder libx264|qsv
- *          --stills 2,10 --keep-frames --help
+ *          --spec <json> --audio <premixed audio> --voice <audio> --bgm <audio>
+ *          --mute (silent editing shot, for studio compositing)
+ *          --encoder libx264|qsv --stills 2,10 --keep-frames --help
+ *
+ * All four channels are pure 2D animation. No external footage is required.
+ * The renderer FAILS LOUDLY when a normal render has no narration track, or when
+ * the narration/audio track is missing, empty, or silent (mean < -45 dB).
+ * Default BGM follows studio/config/music.json (bgm.mp3 only for theme=heroic).
  */
 
 import fs from 'node:fs';
@@ -24,6 +32,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
+import { resolveBgm } from '../studio/bgm.mjs';
+import { assertNarrationAudible, measureVolume } from '../studio/media.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEMPLATES = path.join(ROOT, 'templates', 'animated');
@@ -328,21 +338,25 @@ const CHANNELS = {
     handle: '@clipnest7876',
     accent: '#FB7185',
     template: 'clipnest7876.html',
-    transparent: true,
-    needsBackground: true,
-    slugAliases: ['clipnest7876', 'clipnest'],
+    transparent: false,
     scenes: [
       {
-        kind: 'hook', kicker: 'LIFE HACK',
+        kind: 'hook', kicker: 'LIFE HACK', icon: 'jar',
         title: 'Peel Garlic In Seconds',
+        note: 'One jar. Ten seconds. Zero mess.',
         lines: [
           'Stop peeling garlic one clove at a time.',
           'Here is a much faster way.',
         ],
       },
       {
-        kind: 'captions', kicker: 'STEP 1',
+        kind: 'cards', kicker: 'STEP 1',
         title: 'Shake The Jar For Ten Seconds',
+        cards: [
+          { icon: 'jar', label: 'Put cloves in a jar' },
+          { icon: 'bolt', label: 'Shake hard 10 seconds' },
+          { icon: 'check', label: 'Skins fall right off' },
+        ],
         lines: [
           'Put the whole head in a jar.',
           'Shake it hard for ten seconds.',
@@ -350,7 +364,45 @@ const CHANNELS = {
         ],
       },
       {
-        kind: 'outro', kicker: 'DONE',
+        kind: 'steps', kicker: 'QUICK METHOD',
+        title: 'Three Easy Moves',
+        steps: ['Break the head into cloves', 'Drop them in a jar', 'Shake and pour out clean cloves'],
+        lines: [
+          'Break the head into single cloves.',
+          'Drop them in a jar and seal it tight.',
+          'Shake, then pour out clean peeled cloves.',
+        ],
+      },
+      {
+        kind: 'bars', kicker: 'THE RESULT',
+        title: 'Faster And Cleaner',
+        bars: [
+          { label: 'Speed', value: 3, suffix: 'x fast', pct: 62 },
+          { label: 'Mess', value: 0, suffix: '%', pct: 12 },
+          { label: 'Total time', value: 10, suffix: ' sec', pct: 82 },
+        ],
+        lines: [
+          'It is about three times faster.',
+          'No sticky peels on your fingers.',
+          'The whole job takes ten seconds.',
+        ],
+      },
+      {
+        kind: 'cards', kicker: 'BONUS HACK',
+        title: 'This Phone Setting Saves Battery',
+        cards: [
+          { icon: 'phone', label: 'Open battery settings' },
+          { icon: 'battery', label: 'Limit background apps' },
+          { icon: 'flame', label: 'Phone lasts all day' },
+        ],
+        lines: [
+          'Turn on this hidden battery setting.',
+          'It limits background app activity.',
+          'Your phone lasts much longer all day.',
+        ],
+      },
+      {
+        kind: 'outro', kicker: 'FOLLOW FOR MORE', icon: 'star',
         title: 'Every Clove Falls Out Peeled',
         lines: [
           'Every clove falls out perfectly peeled.',
@@ -358,12 +410,27 @@ const CHANNELS = {
         ],
       },
       {
-        kind: 'captions', kicker: 'STEP 1',
-        title: 'This Phone Setting Saves Battery',
+        kind: 'steps', kicker: 'BONUS STEPS',
+        title: 'Save Your Battery',
+        steps: ['Open battery settings', 'Limit background activity', 'Keep screen dimmer'],
         lines: [
-          'Turn on this hidden battery setting.',
-          'It limits background app activity.',
-          'Your phone lasts much longer all day.',
+          'Open your phone battery settings.',
+          'Limit background activity for heavy apps.',
+          'Keep the screen a little dimmer.',
+        ],
+      },
+      {
+        kind: 'bars', kicker: 'BATTERY GAIN',
+        title: 'More Hours Every Day',
+        bars: [
+          { label: 'Standby', value: 2, suffix: 'x', pct: 56 },
+          { label: 'Screen time', value: 35, suffix: '% more', pct: 74 },
+          { label: 'Setup time', value: 20, suffix: ' sec', pct: 30 },
+        ],
+        lines: [
+          'Standby time can almost double.',
+          'You get up to thirty five percent more screen time.',
+          'The setup takes about twenty seconds.',
         ],
       },
     ],
@@ -392,7 +459,7 @@ function normalizeChannel(input) {
 function parseArgs(argv) {
   const out = {
     channel: null, format: 'short', duration: null, out: null, voice: null, bgm: null,
-    bg: null, encoder: 'libx264', stills: [], keepFrames: false, help: false,
+    audio: null, bg: null, spec: null, encoder: 'libx264', stills: [], keepFrames: false, mute: false, help: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -403,10 +470,13 @@ function parseArgs(argv) {
     else if (arg === '--out' || arg === '--output' || arg === '-o') out.out = next();
     else if (arg === '--voice') out.voice = next();
     else if (arg === '--bgm') out.bgm = next();
+    else if (arg === '--audio') out.audio = next();
+    else if (arg === '--spec') out.spec = next();
     else if (arg === '--bg') out.bg = next();
     else if (arg === '--encoder') out.encoder = String(next() || 'libx264').toLowerCase();
     else if (arg === '--stills') out.stills = String(next() || '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isFinite(n));
     else if (arg === '--keep-frames') out.keepFrames = true;
+    else if (arg === '--mute') out.mute = true;
     else if (arg === '--help' || arg === '-h') out.help = true;
     else throw new Error(`Unknown argument: ${arg}`);
   }
@@ -417,8 +487,8 @@ function usage() {
   console.log('Usage: node scripts/render-animated.mjs --channel <name> --format short|long [options]');
   console.log('Channels:', Object.keys(CHANNELS).join(', '));
   console.log('Formats:  short = 1080x1920 (default 30s, 12-60s), long = 1920x1080 (default 600s, 10-600s)');
-  console.log('Options:  --duration <sec> --out <mp4> --voice <audio> --bgm <audio> --bg <video>');
-  console.log('          --encoder libx264|qsv --stills 2,10 --keep-frames');
+  console.log('Options:  --duration <sec> --out <mp4> --spec <json> --audio <premixed audio>');
+  console.log('          --voice <audio> --bgm <audio> --mute --encoder libx264|qsv --stills 2,10 --keep-frames');
 }
 
 // ---------------------------------------------------------------------------
@@ -460,6 +530,113 @@ function chunkWords(words, duration) {
     cursor += wordsChunk.length;
     const end = idx === chunks.length - 1 ? duration : (cursor / totalWords) * duration;
     return { text: wordsChunk.join(' '), start: Number(start.toFixed(3)), end: Number(end.toFixed(3)) };
+  });
+}
+
+function captionsFromNarration(segments, duration) {
+  const items = (Array.isArray(segments) ? segments : []).filter((s) => s && String(s.text || '').trim());
+  if (items.length === 0) return [];
+  const weights = items.map((s) => {
+    const words = wordList(s.text).length;
+    const pause = Math.max(0, Number(s.pauseMs) || 0) / 350;
+    return Math.max(1, words) + pause;
+  });
+  const totalWeight = weights.reduce((a, b) => a + b, 0) || 1;
+  let cursor = 0;
+  const out = [];
+  items.forEach((seg, idx) => {
+    const span = (weights[idx] / totalWeight) * duration;
+    const segStart = cursor;
+    const segEnd = Math.min(duration, segStart + span);
+    cursor += span;
+    for (const c of chunkWords(wordList(seg.text), Math.max(0.2, segEnd - segStart))) {
+      const start = Number(Math.max(0, Math.min(duration, segStart + c.start)).toFixed(3));
+      const end = Number(Math.max(start + 0.05, Math.min(duration, segStart + c.end)).toFixed(3));
+      out.push({ text: c.text, start, end });
+    }
+  });
+  return out;
+}
+
+function normalizeTemplateType(value, channelKey) {
+  const raw = String(value || 'hook').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const aliases = {
+    caption: 'cards', captions: 'cards', card: 'cards', list: 'cards', icons: 'cards',
+    stat: 'callout', number: 'callout', graph: 'bars', chart: 'bars',
+    timeline: 'timeline', steps: 'steps', step: 'steps', diagram: 'diagram',
+    code: 'code', story: 'story', play: 'play', outro: 'outro', hook: 'hook', cta: 'outro'
+  };
+  const type = aliases[raw] || raw;
+  const allowed = {
+    nexusnode: ['hook', 'code', 'diagram', 'bars', 'steps', 'outro'],
+    academic_biohacker: ['hook', 'diagram', 'timeline', 'callout', 'steps', 'outro'],
+    natkhat_toons: ['hook', 'story', 'play', 'outro'],
+    clipnest7876: ['hook', 'cards', 'steps', 'bars', 'outro'],
+  }[channelKey] || ['hook'];
+  return allowed.includes(type) ? type : (type === 'cards' ? allowed[0] : (allowed.includes('cards') ? 'cards' : allowed[0]));
+}
+
+function buildSceneSpecsFromMaster(master, channelKey, format) {
+  const cfg = CHANNELS[channelKey];
+  const fmt = FORMATS[format];
+  if (!master || !Array.isArray(master.scenes) || master.scenes.length === 0) {
+    throw new Error('Master spec has no scenes[].');
+  }
+  return master.scenes.map((rawScene, index) => {
+    if (!rawScene || typeof rawScene !== 'object') throw new Error(`Master spec scene ${index + 1} is not an object.`);
+    const duration = Number(rawScene.duration);
+    if (!Number.isFinite(duration) || duration <= 0) {
+      throw new Error(`Master spec scene ${index + 1} (${rawScene.id || 'no-id'}) has invalid duration: ${rawScene.duration}`);
+    }
+    const ot = rawScene.onScreenText;
+    const parsedText = (() => {
+      if (ot == null) return {};
+      if (typeof ot === 'string') return { title: ot };
+      if (Array.isArray(ot)) return { steps: ot.map((x) => typeof x === 'string' ? x : (x && (x.label || x.text)) || '') };
+      if (typeof ot === 'object') return ot;
+      return {};
+    })();
+    const kind = normalizeTemplateType(rawScene.templateType || parsedText.kind || 'hook', channelKey);
+    const title = parsedText.title || parsedText.headline || parsedText.text || master.title || '';
+    const scene = {
+      kind,
+      kicker: parsedText.kicker || parsedText.label || '',
+      title,
+      note: parsedText.note || parsedText.subtitle || '',
+      code: parsedText.code,
+      nodes: parsedText.nodes,
+      bars: parsedText.bars,
+      steps: parsedText.steps,
+      timeline: parsedText.timeline,
+      stat: parsedText.stat,
+      bubble: parsedText.bubble,
+      play: parsedText.play,
+      character: parsedText.character,
+      cards: parsedText.cards,
+      icon: parsedText.icon,
+      visualCues: rawScene.visualCues,
+      sfxCue: rawScene.sfxCue,
+      narrationSegments: rawScene.narrationSegments,
+    };
+    const segments = Array.isArray(rawScene.narrationSegments) ? rawScene.narrationSegments : [];
+    const narrationText = segments.map((s) => s && s.text ? s.text : '').join(' ').trim() || scene.title;
+    const captions = segments.length
+      ? captionsFromNarration(segments, duration)
+      : chunkWords(wordList(narrationText), duration);
+    return {
+      channel: channelKey,
+      handle: cfg.handle,
+      accent: cfg.accent,
+      format,
+      width: fmt.width,
+      height: fmt.height,
+      fps: fmt.fps,
+      duration: Number(duration.toFixed(3)),
+      captions,
+      scene,
+      sceneIndex: index,
+      sfxCue: rawScene.sfxCue,
+    };
   });
 }
 
@@ -507,74 +684,6 @@ function buildSceneSpecs(channelKey, format, targetDuration) {
     idx++;
   }
   return result;
-}
-
-// Background resolver for clipnest: channel asset ALWAYS beats pool roblox_bg.
-function resolveBackground(channelKey, overridePath) {
-  const cfg = CHANNELS[channelKey];
-  const slugs = cfg.slugAliases || [channelKey];
-  const exts = ['mp4', 'webm', 'mov', 'mkv', 'png', 'jpg', 'jpeg', 'webp'];
-  const checked = [];
-  const add = (p) => { if (p && !checked.includes(p)) checked.push(p); };
-  const firstExisting = (list) => {
-    for (const p of list) {
-      if (!p) continue;
-      add(p);
-      if (fs.existsSync(p)) {
-        try { if (fs.statSync(p).isFile() && fs.statSync(p).size > 1024) return p; } catch { /* keep looking */ }
-      }
-    }
-    return null;
-  };
-
-  if (overridePath) {
-    add(overridePath);
-    if (!fs.existsSync(overridePath)) {
-      throw new Error(`Background override not found: ${overridePath}`);
-    }
-    return path.resolve(overridePath);
-  }
-
-  const envKey = `BACKGROUND_${channelKey.toUpperCase()}`;
-  // 1) explicit per-channel env override
-  if (process.env[envKey]) {
-    const p = process.env[envKey];
-    add(p);
-    if (fs.existsSync(p) && fs.statSync(p).size > 1024) return path.resolve(p);
-    throw new Error(`${envKey} points to a missing or empty file: ${p}`);
-  }
-
-  // 2) channel-specific assets in the project (always first)
-  const channelProject = [];
-  for (const slug of slugs) {
-    for (const ext of exts) channelProject.push(path.join(ROOT, 'assets', 'backgrounds', `${slug}.${ext}`));
-    for (const ext of exts) channelProject.push(path.join(ROOT, 'public', 'backgrounds', `${slug}.${ext}`));
-  }
-  let found = firstExisting(channelProject);
-  if (found) return found;
-
-  // 3) channel-specific assets inside the pool
-  const channelPool = [];
-  for (const slug of slugs) {
-    for (const ext of exts) channelPool.push(path.join(POOL_DIR, 'assets', 'backgrounds', `${slug}.${ext}`));
-    for (const ext of exts) channelPool.push(path.join(POOL_DIR, 'assets', `${slug}.${ext}`));
-  }
-  found = firstExisting(channelPool);
-  if (found) return found;
-
-  // 4) generic project default, then generic env, then pool roblox_bg fallback
-  const generic = [];
-  for (const ext of exts) generic.push(path.join(ROOT, 'assets', 'backgrounds', `default.${ext}`));
-  if (process.env.BACKGROUND_PATH) generic.push(process.env.BACKGROUND_PATH);
-  for (const ext of ['mp4', 'webm', 'mov', 'png', 'jpg', 'jpeg']) generic.push(path.join(POOL_DIR, 'assets', `roblox_bg.${ext}`));
-  found = firstExisting(generic);
-  if (found) return found;
-
-  throw new Error(
-    `No background video/image found for ${channelKey}. Refusing to render a blank screen. ` +
-    `Put one at assets/backgrounds/${slugs[0]}.mp4, or pass --bg <file>, or set ${envKey}. Checked:\n  ` +
-    checked.join('\n  ')
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -641,12 +750,20 @@ function encodeSceneClip({ framesDir, ext, fps, duration, outPath, encoder, back
   runFfmpeg(args, `scene encode (${path.basename(outPath)})`);
 }
 
-function muxFinal({ jobDir, sceneFiles, outputPath, totalDuration, voice, bgm, fps }) {
+function muxFinal({ jobDir, sceneFiles, outputPath, totalDuration, voice, bgm, fps, mute }) {
   const listPath = path.join(jobDir, 'concat.txt');
   const lines = sceneFiles.map((f) => `file '${path.resolve(f).replace(/\\/g, '/').replace(/'/g, "'\\''")}'`);
   fs.writeFileSync(listPath, lines.join('\n') + '\n');
 
   const inputs = ['-f', 'concat', '-safe', '0', '-i', listPath];
+  if (mute) {
+    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    runFfmpeg([
+      '-y', ...inputs, '-map', '0:v:0', '-c:v', 'copy', '-an',
+      '-t', String(totalDuration), '-movflags', '+faststart', outputPath,
+    ], 'final mux (mute)');
+    return;
+  }
   let filter;
   if (voice && bgm) {
     inputs.push('-i', voice, '-stream_loop', '-1', '-i', bgm);
@@ -705,28 +822,56 @@ async function main() {
   }
   const format = opts.format;
   if (!FORMATS[format]) throw new Error(`Unknown format: ${opts.format}. Valid formats: short, long`);
+  if (opts.mute && (opts.audio || opts.voice)) {
+    throw new Error('--mute cannot be combined with --audio or --voice.');
+  }
   if (opts.encoder !== 'libx264' && opts.encoder !== 'qsv') {
     throw new Error(`Unknown encoder: ${opts.encoder}. Use libx264 or qsv.`);
   }
-  for (const [name, p] of [['--voice', opts.voice], ['--bgm', opts.bgm], ['--bg', opts.bg]]) {
+  for (const [name, p] of [['--voice', opts.voice], ['--audio', opts.audio], ['--bgm', opts.bgm], ['--bg', opts.bg], ['--spec', opts.spec]]) {
     if (p && !fs.existsSync(p)) throw new Error(`${name} file not found: ${p}. Refusing to render without it.`);
   }
   if (!fs.existsSync(GSAP_SRC)) {
     throw new Error(`GSAP not found at ${GSAP_SRC}. Run: npm install gsap`);
   }
 
-  const fmt = FORMATS[format];
-  const targetDuration = opts.duration == null
-    ? fmt.defaultDuration
-    : Math.max(fmt.min, Math.min(fmt.max, Number(opts.duration)));
-  if (!Number.isFinite(targetDuration)) throw new Error('--duration must be a number');
-  if (opts.duration != null && (opts.duration < fmt.min || opts.duration > fmt.max)) {
-    log(`Note: duration clamped to ${fmt.min}-${fmt.max}s for ${format} format -> ${targetDuration}s`);
-  }
-
   const channelCfg = CHANNELS[channelKey];
-  const backgroundPath = channelCfg.needsBackground ? resolveBackground(channelKey, opts.bg) : null;
-  const specs = buildSceneSpecs(channelKey, format, targetDuration);
+  const fmt = FORMATS[format];
+  let specs;
+  let totalDuration;
+  let masterSpec = null;
+  if (opts.spec) {
+    let master;
+    try {
+      master = JSON.parse(fs.readFileSync(opts.spec, 'utf8'));
+    } catch (error) {
+      throw new Error(`Could not read master spec ${opts.spec}: ${error.message}`);
+    }
+    if (master.channel) {
+      const specChannel = normalizeChannel(master.channel);
+      if (specChannel && specChannel !== channelKey) {
+        throw new Error(`Spec channel ${master.channel} does not match --channel ${channelKey}.`);
+      }
+    }
+    if (master.format && master.format !== format) {
+      throw new Error(`Spec format ${master.format} does not match --format ${format}.`);
+    }
+    masterSpec = master;
+    specs = buildSceneSpecsFromMaster(master, channelKey, format);
+    totalDuration = Number(specs.reduce((sum, s) => sum + s.duration, 0).toFixed(3));
+    log(`Spec:     ${opts.spec} ("${master.title || 'untitled'}", ${specs.length} scenes, ${totalDuration}s -> exact scene durations)`);
+    if (opts.duration != null) log('Note: --duration is ignored when --spec is given; scene durations come from the spec.');
+  } else {
+    const targetDuration = opts.duration == null
+      ? fmt.defaultDuration
+      : Math.max(fmt.min, Math.min(fmt.max, Number(opts.duration)));
+    if (!Number.isFinite(targetDuration)) throw new Error('--duration must be a number');
+    if (opts.duration != null && (opts.duration < fmt.min || opts.duration > fmt.max)) {
+      log(`Note: duration clamped to ${fmt.min}-${fmt.max}s for ${format} format -> ${targetDuration}s`);
+    }
+    specs = buildSceneSpecs(channelKey, format, targetDuration);
+    totalDuration = Number(specs.reduce((sum, s) => sum + s.duration, 0).toFixed(3));
+  }
   if (specs.length === 0) throw new Error('No scenes were built for this request.');
 
   const outPath = path.resolve(opts.out || path.join('tmp', `${channelKey}_${format}.mp4`));
@@ -738,14 +883,30 @@ async function main() {
 
   log(`=== render-animated ===`);
   log(`Channel:  ${channelKey}  (${channelCfg.handle})`);
-  log(`Format:   ${format}  ${fmt.width}x${fmt.height} @ ${fmt.fps}fps, target ${targetDuration}s`);
-  if (backgroundPath) log(`Background: ${backgroundPath}`);
+  log(`Format:   ${format}  ${fmt.width}x${fmt.height} @ ${fmt.fps}fps, total ${totalDuration}s`);
   log(`Scenes:   ${specs.length} (chunked render -> ${path.relative(ROOT, jobDir)})`);
-  if (!opts.bgm) {
-    const defaultBgm = path.join(POOL_DIR, 'assets', 'bgm_hero.mp3');
-    if (fs.existsSync(defaultBgm)) opts.bgm = defaultBgm;
+  const premixed = Boolean(opts.audio);
+  if (premixed) opts.voice = opts.audio;
+  if (opts.mute) {
+    opts.voice = null;
+    opts.bgm = null;
+  } else {
+    if (!opts.voice) {
+      throw new Error(
+        'Refusing to render a BGM-only video: no narration track was given. ' +
+        'Pass --audio <premixed.m4a> (from build-audio or studio audio stage) or --voice <narration>, ' +
+        'or pass --mute for an editing shot.'
+      );
+    }
+    // Fail loudly before rendering if the narration input is missing, empty, or silent.
+    const narrationLevel = assertNarrationAudible(opts.voice, 'narration input');
+    log(`Narration check: mean ${narrationLevel.meanDb} dB, max ${narrationLevel.maxDb} dB (audible)`);
+    if (!opts.bgm) {
+      const bgmInfo = resolveBgm({ channel: channelKey, theme: masterSpec ? masterSpec.theme : undefined, explicit: opts.bgm });
+      if (bgmInfo.path) opts.bgm = bgmInfo.path;
+    }
   }
-  log(`Audio:    ${opts.voice ? 'voice + ' : ''}${opts.bgm ? path.basename(opts.bgm) : 'silent track'}`);
+  log(`Audio:    ${opts.mute ? 'muted (editing shot)' : `${premixed ? `premixed ${path.basename(opts.audio)}` : `voice ${path.basename(opts.voice)}`}${opts.bgm ? ` + ${path.basename(opts.bgm)}` : ''}`}`);
 
   const browser = await chromium.launch({ headless: true, args: ['--force-color-profile=srgb'] });
   const page = await browser.newPage({
@@ -774,14 +935,14 @@ async function main() {
       const framesDir = path.join(jobDir, `frames_${i}`);
       const clipPath = path.join(jobDir, `clip_${i}.mp4`);
       log(`[${i + 1}/${specs.length}] scene "${spec.scene.title}" (${spec.scene.kind}, ${spec.duration}s, ${spec.captions.length} captions)`);
-      const captured = await captureSceneFrames(page, spec, framesDir, Boolean(channelCfg.transparent));
+      const captured = await captureSceneFrames(page, spec, framesDir, false);
       encodeSceneClip({
         ...captured,
         fps: fmt.fps,
         duration: spec.duration,
         outPath: clipPath,
         encoder: opts.encoder,
-        backgroundPath,
+        backgroundPath: null,
         width: fmt.width,
         height: fmt.height,
       });
@@ -791,11 +952,19 @@ async function main() {
     }
 
     log('Concatenating scenes with FFmpeg concat demuxer...');
-    const actualTotal = Number(specs.reduce((sum, s) => sum + s.duration, 0).toFixed(3));
+    const actualTotal = totalDuration;
     muxFinal({
       jobDir, sceneFiles, outputPath: outPath, totalDuration: actualTotal,
-      voice: opts.voice, bgm: opts.bgm, fps: fmt.fps,
+      voice: opts.voice, bgm: opts.bgm, fps: fmt.fps, mute: opts.mute,
     });
+
+    if (!opts.mute) {
+      const outLevel = measureVolume(outPath);
+      if (!(outLevel.meanDb > -45) || !(outLevel.maxDb > -35)) {
+        throw new Error(`Final render audio is silent or too quiet (mean ${outLevel.meanDb} dB, max ${outLevel.maxDb} dB).`);
+      }
+      log(`Audio final: mean ${outLevel.meanDb} dB, max ${outLevel.maxDb} dB`);
+    }
 
     const info = probeVideo(outPath);
     if (info.width !== fmt.width || info.height !== fmt.height) {

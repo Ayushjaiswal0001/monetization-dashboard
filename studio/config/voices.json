@@ -1,0 +1,41 @@
+{
+  "note": "Each channel has a narrator and distinct character voices. No two speakers in one video share a voice. Emotion deltas are added to the base rate/pitch.",
+  "emotions": {
+    "neutral": { "rate": 0, "pitch": 0 },
+    "excited": { "rate": 8, "pitch": 10 },
+    "serious": { "rate": -4, "pitch": -8 },
+    "whisper": { "rate": -8, "pitch": -14 },
+    "shocked": { "rate": 6, "pitch": 16 },
+    "angry": { "rate": 4, "pitch": -4 }
+  },
+  "channels": {
+    "nexusnode": {
+      "narrator": { "voice": "en-US-ChristopherNeural", "rate": 0, "pitch": 0 },
+      "characters": {
+        "bolt": { "voice": "en-US-GuyNeural", "rate": 4, "pitch": 6 },
+        "byte": { "voice": "en-US-JennyNeural", "rate": 4, "pitch": 4 }
+      }
+    },
+    "academic_biohacker": {
+      "narrator": { "voice": "en-US-AriaNeural", "rate": 0, "pitch": 0 },
+      "characters": {
+        "mira": { "voice": "en-US-EmmaNeural", "rate": 3, "pitch": 4 },
+        "arlo": { "voice": "en-US-AndrewNeural", "rate": -2, "pitch": -6 }
+      }
+    },
+    "natkhat_toons": {
+      "narrator": { "voice": "en-US-JennyNeural", "rate": 2, "pitch": 2 },
+      "characters": {
+        "chip": { "voice": "en-US-AnaNeural", "rate": 6, "pitch": 12 },
+        "pup": { "voice": "en-US-BrianNeural", "rate": 2, "pitch": -4 }
+      }
+    },
+    "clipnest7876": {
+      "narrator": { "voice": "en-US-AvaNeural", "rate": 4, "pitch": 2 },
+      "characters": {
+        "pip": { "voice": "en-US-MichelleNeural", "rate": 6, "pitch": 8 },
+        "milo": { "voice": "en-US-RogerNeural", "rate": 4, "pitch": -2 }
+      }
+    }
+  }
+}

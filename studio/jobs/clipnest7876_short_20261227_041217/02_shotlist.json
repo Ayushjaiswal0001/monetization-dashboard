@@ -1,0 +1,165 @@
+{
+  "provider": "gemini",
+  "channel": "clipnest7876",
+  "format": "short",
+  "topic": "",
+  "title": "Instant Avocado Ripener",
+  "theme": "hacks",
+  "totalDuration": 24,
+  "shots": [
+    {
+      "id": "shot_01",
+      "duration": 3.5,
+      "templateType": "hook",
+      "onScreenText": {
+        "kicker": "WAIT",
+        "title": "Rock Hard Avocado?",
+        "note": "Fix it fast",
+        "icon": "jar"
+      },
+      "shotType": "wide",
+      "cameraMove": "slow_zoom_in",
+      "cutType": "hard_cut",
+      "sfxCue": "whoosh",
+      "characters": [
+        {
+          "id": "pip",
+          "expression": "shocked",
+          "side": "left"
+        }
+      ]
+    },
+    {
+      "id": "shot_02",
+      "duration": 4,
+      "templateType": "cards",
+      "onScreenText": {
+        "kicker": "PROBLEM",
+        "title": "Need Guac Now",
+        "cards": [
+          {
+            "icon": "jar",
+            "label": "Too hard"
+          }
+        ]
+      },
+      "shotType": "medium",
+      "cameraMove": "static",
+      "cutType": "hard_cut",
+      "sfxCue": "pop",
+      "characters": [
+        {
+          "id": "pip",
+          "expression": "neutral",
+          "side": "left"
+        }
+      ]
+    },
+    {
+      "id": "shot_03",
+      "duration": 4,
+      "templateType": "steps",
+      "onScreenText": {
+        "kicker": "HACK",
+        "title": "Simple Trick",
+        "steps": [
+          "Grab paper bag",
+          "Add banana",
+          "Wait ten minutes"
+        ]
+      },
+      "shotType": "closeup",
+      "cameraMove": "slow_zoom_out",
+      "cutType": "whip_pan",
+      "sfxCue": "ding",
+      "characters": [
+        {
+          "id": "milo",
+          "expression": "neutral",
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "id": "shot_04",
+      "duration": 4,
+      "templateType": "cards",
+      "onScreenText": {
+        "kicker": "SECRET",
+        "title": "Ethylene Gas",
+        "cards": [
+          {
+            "icon": "jar",
+            "label": "Banana power"
+          }
+        ]
+      },
+      "shotType": "medium",
+      "cameraMove": "pan_left",
+      "cutType": "hard_cut",
+      "sfxCue": "click",
+      "characters": [
+        {
+          "id": "pip",
+          "expression": "neutral",
+          "side": "left"
+        }
+      ]
+    },
+    {
+      "id": "shot_05",
+      "duration": 4,
+      "templateType": "bars",
+      "onScreenText": {
+        "kicker": "SPEED",
+        "title": "Time Saved",
+        "bars": [
+          {
+            "label": "Hours",
+            "value": 3,
+            "suffix": "x",
+            "percent": 80,
+            "pct": 80
+          }
+        ]
+      },
+      "shotType": "dutch_tilt",
+      "cameraMove": "shake",
+      "cutType": "zoom_cut",
+      "sfxCue": "riser",
+      "characters": [
+        {
+          "id": "milo",
+          "expression": "neutral",
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "id": "shot_06",
+      "duration": 4.5,
+      "templateType": "outro",
+      "onScreenText": {
+        "kicker": "TRY IT",
+        "title": "Like and Follow",
+        "icon": "star"
+      },
+      "shotType": "wide",
+      "cameraMove": "slow_zoom_in",
+      "cutType": "hard_cut",
+      "sfxCue": "ding",
+      "characters": [
+        {
+          "id": "pip",
+          "expression": "neutral",
+          "side": "left"
+        },
+        {
+          "id": "milo",
+          "expression": "neutral",
+          "side": "right"
+        }
+      ]
+    }
+  ]
+}

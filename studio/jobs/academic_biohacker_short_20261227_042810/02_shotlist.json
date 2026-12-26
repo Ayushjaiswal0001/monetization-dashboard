@@ -1,0 +1,162 @@
+{
+  "provider": "gemini",
+  "channel": "academic_biohacker",
+  "format": "short",
+  "topic": "",
+  "title": "Why Fasting Resets Your Brain",
+  "theme": "science",
+  "totalDuration": 24,
+  "shots": [
+    {
+      "id": "shot_01",
+      "duration": 4,
+      "templateType": "hook",
+      "onScreenText": {
+        "kicker": "Brain Science",
+        "title": "Smart Fasting",
+        "note": "Evidence-based neuroscience"
+      },
+      "shotType": "wide",
+      "cameraMove": "slow_zoom_in",
+      "cutType": "hard_cut",
+      "sfxCue": "whoosh",
+      "characters": [
+        {
+          "id": "mira",
+          "expression": "neutral",
+          "side": "left"
+        }
+      ]
+    },
+    {
+      "id": "shot_02",
+      "duration": 4,
+      "templateType": "diagram",
+      "onScreenText": {
+        "kicker": "Cellular Process",
+        "title": "Autophagy",
+        "nodes": [
+          "Sensor",
+          "Clearing",
+          "Renewal"
+        ]
+      },
+      "shotType": "medium",
+      "cameraMove": "static",
+      "cutType": "hard_cut",
+      "sfxCue": "pop",
+      "characters": [
+        {
+          "id": "mira",
+          "expression": "neutral",
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "id": "shot_03",
+      "duration": 4,
+      "templateType": "steps",
+      "onScreenText": {
+        "kicker": "Mechanisms",
+        "title": "Neuron Repair",
+        "steps": [
+          "Protein cleanup",
+          "Waste removal",
+          "Energy shift"
+        ]
+      },
+      "shotType": "closeup",
+      "cameraMove": "slow_zoom_out",
+      "cutType": "zoom_cut",
+      "sfxCue": "click",
+      "characters": [
+        {
+          "id": "arlo",
+          "expression": "neutral",
+          "side": "left"
+        }
+      ]
+    },
+    {
+      "id": "shot_04",
+      "duration": 4,
+      "templateType": "timeline",
+      "onScreenText": {
+        "kicker": "Timeline",
+        "title": "Brain Reset",
+        "timeline": [
+          {
+            "time": "12 hrs",
+            "label": "Ketosis starts"
+          },
+          {
+            "time": "16 hrs",
+            "label": "Autophagy peak"
+          }
+        ]
+      },
+      "shotType": "medium",
+      "cameraMove": "pan_left",
+      "cutType": "hard_cut",
+      "sfxCue": "ding",
+      "characters": [
+        {
+          "id": "mira",
+          "expression": "neutral",
+          "side": "left"
+        }
+      ]
+    },
+    {
+      "id": "shot_05",
+      "duration": 4,
+      "templateType": "callout",
+      "onScreenText": {
+        "kicker": "Clinical Data",
+        "title": "Focus Boost",
+        "stat": {
+          "value": 16,
+          "suffix": " hrs",
+          "label": "Optimal window"
+        }
+      },
+      "shotType": "dutch_tilt",
+      "cameraMove": "slow_zoom_in",
+      "cutType": "whip_pan",
+      "sfxCue": "riser",
+      "characters": [
+        {
+          "id": "arlo",
+          "expression": "neutral",
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "id": "shot_06",
+      "duration": 4,
+      "templateType": "outro",
+      "onScreenText": {
+        "kicker": "Subscribe",
+        "title": "Biohack Smarter"
+      },
+      "shotType": "wide",
+      "cameraMove": "static",
+      "cutType": "hard_cut",
+      "sfxCue": "ding",
+      "characters": [
+        {
+          "id": "mira",
+          "expression": "neutral",
+          "side": "left"
+        },
+        {
+          "id": "arlo",
+          "expression": "neutral",
+          "side": "right"
+        }
+      ]
+    }
+  ]
+}

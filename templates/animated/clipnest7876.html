@@ -2,28 +2,87 @@
 <html lang="en"><head><meta charset="utf-8">
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-html,body{width:1080px;height:1920px;overflow:hidden;background:transparent;font-family:'Bahnschrift','Arial Black','Segoe UI',Arial,sans-serif}
-#root{position:relative;width:1080px;height:1920px;overflow:hidden;background:transparent}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#1c0b2e;font-family:'Bahnschrift','Arial Black','Segoe UI',Arial,sans-serif}
+#root{position:relative;width:1080px;height:1920px;overflow:hidden;background:#2a0f45;color:#ffffff}
+#bg{position:absolute;inset:0;overflow:hidden}
+.bg-grad{position:absolute;inset:-40%;background:linear-gradient(125deg,#3b0764 0%,#9d174d 30%,#e11d48 52%,#f97316 74%,#7c3aed 100%);background-size:300% 300%}
+.bg-grid{position:absolute;inset:-84px;background-image:linear-gradient(rgba(255,255,255,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.13) 1px,transparent 1px);background-size:84px 84px;opacity:.75}
+.orb{position:absolute;border-radius:50%;filter:blur(80px);opacity:.55}
+.orb.a{width:620px;height:620px;background:#fb7185;top:-180px;left:-200px}
+.orb.b{width:540px;height:540px;background:#a855f7;bottom:60px;right:-200px}
+.orb.c{width:420px;height:420px;background:#fbbf24;top:760px;left:-120px;opacity:.4}
+.diag{position:absolute;inset:-30%;background:repeating-linear-gradient(115deg,transparent 0 90px,rgba(255,255,255,.045) 90px 180px)}
 #head{position:absolute;left:64px;right:64px;top:260px;text-align:center;z-index:5}
-h1{display:inline-block;margin:0 auto;font:900 56px/1.14 'Bahnschrift','Arial Black',sans-serif;letter-spacing:-.01em;color:#ffffff;background:rgba(0,0,0,.6);border:4px solid #000000;border-radius:20px;padding:12px 26px 14px;max-width:100%;overflow-wrap:break-word;text-shadow:0 3px 0 rgba(0,0,0,.65)}
-.underline{height:8px;width:150px;margin:14px auto 0;border-radius:99px;background:var(--accent);border:2px solid #000}
-.kicker{display:inline-block;margin-top:14px;font:800 28px/1 'Bahnschrift',sans-serif;letter-spacing:.14em;color:#ffffff;background:rgba(225,29,72,.94);border:3px solid #000000;border-radius:999px;padding:12px 24px;text-transform:uppercase;text-shadow:0 2px 0 rgba(0,0,0,.5)}
+.long #head{top:70px;left:180px;right:180px}
+.kicker{display:inline-block;font:800 28px/1 'Bahnschrift',sans-serif;letter-spacing:.14em;color:#ffffff;background:rgba(225,29,72,.95);border:4px solid #000000;border-radius:999px;padding:13px 28px;text-transform:uppercase;text-shadow:0 2px 0 rgba(0,0,0,.5);box-shadow:0 6px 0 rgba(0,0,0,.45)}
+.long .kicker{font-size:22px;padding:10px 22px}
+h1{display:inline-block;margin:26px auto 0;font:900 62px/1.1 'Bahnschrift','Arial Black',sans-serif;letter-spacing:-.01em;color:#ffffff;background:rgba(0,0,0,.58);border:5px solid #000000;border-radius:22px;padding:14px 30px 18px;max-width:100%;overflow-wrap:break-word;text-shadow:0 4px 0 rgba(0,0,0,.65)}
+.long h1{font-size:84px;max-width:1500px}
+.underline{height:9px;width:170px;margin:18px auto 0;border-radius:99px;background:#fde047;border:2px solid #000}
+#body{position:absolute;left:70px;right:70px;top:620px;bottom:740px;display:flex;align-items:center;justify-content:center;z-index:4}
+.long #body{left:170px;right:170px;top:320px;bottom:160px}
 #captions{position:absolute;left:80px;right:80px;top:1220px;height:310px;z-index:6}
-.cap-item{position:absolute;left:0;right:0;top:0;margin:0 auto;width:fit-content;max-width:100%;padding:6px 18px 10px;font:900 60px/1.15 'Bahnschrift','Arial Black',sans-serif;color:#ffffff;text-align:center;overflow-wrap:break-word;-webkit-text-stroke:2px #000000;text-shadow:4px 4px 0 #000000,-3px 3px 0 #000000,3px -3px 0 #000000,-3px -3px 0 #000000,0 0 16px rgba(0,0,0,.85)}
-#handle{position:absolute;left:0;right:0;top:1580px;text-align:center;font:700 32px/1 'Bahnschrift',sans-serif;letter-spacing:.06em;color:rgba(255,255,255,.55);text-shadow:2px 2px 0 rgba(0,0,0,.5);z-index:6}
-.follow{position:absolute;left:0;right:0;top:1450px;text-align:center;z-index:6}
-.follow span{display:inline-block;font:800 30px/1 'Bahnschrift',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#ffffff;background:var(--accent);border:3px solid #000000;border-radius:999px;padding:12px 26px;box-shadow:0 4px 0 rgba(0,0,0,.6)}
+.long #captions{left:12%;right:12%;top:auto;bottom:64px;height:76px}
+.cap-item{position:absolute;left:0;right:0;top:0;margin:0 auto;width:fit-content;max-width:100%;padding:8px 20px 12px;border-radius:20px;background:rgba(0,0,0,.55);border:3px solid rgba(0,0,0,.85);font:900 58px/1.15 'Bahnschrift','Arial Black',sans-serif;color:#ffffff;text-align:center;overflow-wrap:break-word;text-shadow:3px 3px 0 #000000,-2px 2px 0 #000000,2px -2px 0 #000000,-2px -2px 0 #000000}
+.long .cap-item{font-size:44px;padding:8px 24px}
+#handle{position:absolute;left:0;right:0;top:1580px;text-align:center;font:700 32px/1 'Bahnschrift',sans-serif;letter-spacing:.06em;color:rgba(255,255,255,.72);text-shadow:2px 2px 0 rgba(0,0,0,.55);z-index:6}
+.long #handle{left:auto;right:44px;top:auto;bottom:20px;font-size:24px;text-align:right}
+.progress{position:absolute;left:0;right:0;bottom:0;height:14px;background:rgba(0,0,0,.4);z-index:9}
+.progress-fill{position:absolute;inset:0;background:linear-gradient(90deg,#fde047,#fb7185,#a855f7);transform-origin:0% 50%}
+.stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;width:100%;height:100%}
+.badge{position:relative;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle at 36% 30%,#fde047,#fb7185 58%,#be123c);border:10px solid #000000;box-shadow:0 16px 0 rgba(0,0,0,.42),inset 0 0 60px rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center}
+.badge svg{width:170px;height:170px;filter:drop-shadow(0 6px 0 rgba(0,0,0,.35))}
+.ring{position:absolute;inset:-38px;border-radius:50%;border:6px dashed rgba(253,224,71,.85)}
+.note{font:800 38px/1.2 'Bahnschrift',sans-serif;color:#ffffff;text-align:center;max-width:800px;background:rgba(0,0,0,.42);border:3px solid rgba(0,0,0,.7);border-radius:18px;padding:12px 24px;text-shadow:0 2px 0 #000}
+.cards{display:flex;gap:24px;width:100%;max-width:940px;justify-content:center;flex-wrap:wrap}
+.long .cards{max-width:1400px;gap:30px}
+.card{flex:1 1 250px;max-width:300px;min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:26px 20px;border-radius:30px;background:rgba(25,8,44,.86);border:5px solid #000000;box-shadow:0 12px 0 rgba(0,0,0,.42),0 0 0 2px rgba(255,255,255,.12) inset}
+.long .card{max-width:360px;min-height:260px}
+.card .ico{width:128px;height:128px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,#fde047,#fb7185);border:6px solid #000000;box-shadow:0 8px 0 rgba(0,0,0,.35)}
+.card .ico svg{width:72px;height:72px}
+.card .label{font:800 34px/1.14 'Bahnschrift',sans-serif;color:#ffffff;text-align:center;text-shadow:0 2px 0 #000;overflow-wrap:break-word}
+.long .card .label{font-size:32px}
+.steps{display:flex;flex-direction:column;gap:24px;width:100%;max-width:900px}
+.long .steps{max-width:1280px;gap:28px}
+.step{display:flex;align-items:center;gap:24px;padding:24px 30px;border-radius:26px;background:rgba(25,8,44,.88);border:5px solid #000000;border-left:12px solid #fde047;box-shadow:0 10px 0 rgba(0,0,0,.4)}
+.step .num{flex:0 0 auto;width:78px;height:78px;border-radius:50%;background:linear-gradient(160deg,#fde047,#fb7185);border:5px solid #000000;color:#1c0b2e;font:900 42px/68px 'Bahnschrift',sans-serif;text-align:center}
+.step .txt{font:800 42px/1.14 'Bahnschrift',sans-serif;color:#ffffff;text-shadow:0 2px 0 #000;overflow-wrap:break-word}
+.long .step .txt{font-size:38px}
+.bars{display:flex;align-items:flex-end;justify-content:center;gap:48px;width:100%;height:100%;padding:0 10px 10px}
+.bar-col{display:flex;flex-direction:column;align-items:center;gap:16px;width:250px;height:100%}
+.long .bar-col{width:340px}
+.bar-value{font:900 60px/1 'Bahnschrift',sans-serif;color:#fde047;white-space:nowrap;text-shadow:3px 3px 0 #000}
+.bar-track{width:100%;flex:1;display:flex;align-items:flex-end}
+.bar{width:100%;border-radius:24px 24px 10px 10px;background:linear-gradient(180deg,#fde047,#fb7185 60%,#a855f7);border:5px solid #000000;box-shadow:0 10px 0 rgba(0,0,0,.35);transform-origin:50% 100%}
+.bar-label{font:800 32px/1.12 'Bahnschrift',sans-serif;color:#ffffff;text-align:center;min-height:72px;text-shadow:0 2px 0 #000}
+.pill{display:inline-block;font:900 52px/1 'Bahnschrift',sans-serif;color:#1c0b2e;background:linear-gradient(120deg,#fde047,#fb7185);padding:24px 52px;border-radius:999px;border:6px solid #000000;box-shadow:0 12px 0 rgba(0,0,0,.45);text-align:center}
+.arrow{font-size:104px;line-height:1;color:#fde047;text-shadow:0 5px 0 #000}
+.note2{font:800 34px/1 'Bahnschrift',sans-serif;color:#ffffff;letter-spacing:.12em;text-transform:uppercase;text-shadow:0 2px 0 #000}
+.spark{position:absolute;pointer-events:none}
+.spark svg{display:block}
+.mini{position:absolute;width:96px;height:96px;border-radius:24px;background:rgba(255,255,255,.16);border:4px solid #000;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 0 rgba(0,0,0,.35)}
+.mini svg{width:54px;height:54px}
+.pop{position:absolute;width:26px;height:26px;border-radius:50%;border:4px solid #000}
 </style></head>
 <body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="__DURATION__" data-fps="30" data-width="1080" data-height="1920">
+  <div id="bg">
+    <div class="bg-grad"></div>
+    <div class="diag"></div>
+    <div class="bg-grid"></div>
+    <div class="orb a"></div>
+    <div class="orb b"></div>
+    <div class="orb c"></div>
+  </div>
   <header id="head">
+    <div class="kicker" id="kicker"></div>
     <h1 id="title"></h1>
     <div class="underline"></div>
-    <div class="kicker" id="kicker"></div>
   </header>
+  <div id="body"></div>
   <div id="captions"></div>
-  <div id="follow" class="follow" style="display:none"><span>Follow for more</span></div>
   <div id="handle"></div>
+  <div class="progress"><div class="progress-fill" id="progress"></div></div>
 </div>
 <script src="vendor/gsap.min.js"></script>
 <script src="shared.js"></script>
@@ -33,28 +92,164 @@ h1{display:inline-block;margin:0 auto;font:900 56px/1.14 'Bahnschrift','Arial Bl
   var gsap = window.gsap;
   var D = SPEC.duration;
   var sc = SPEC.scene || {};
+  var esc = Anim.esc;
   var tl = gsap.timeline({ paused: true });
   Anim.stage(SPEC);
   document.getElementById('kicker').textContent = sc.kicker || '';
   document.getElementById('title').textContent = sc.title || '';
+  var body = document.getElementById('body');
+
+  // Animated gradient, moving grid, floating orbs and a global progress bar.
+  tl.fromTo('.bg-grad', { backgroundPosition: '0% 50%' }, { backgroundPosition: '100% 50%', duration: D, ease: 'none' }, 0);
+  tl.fromTo('.bg-grid', { backgroundPositionY: '0px', backgroundPositionX: '0px' }, { backgroundPositionY: '-840px', backgroundPositionX: '168px', duration: D, ease: 'none' }, 0);
+  tl.fromTo('.orb.a', { x: -70, y: -40 }, { x: 90, y: 80, duration: D, ease: 'sine.inOut' }, 0);
+  tl.fromTo('.orb.b', { x: 60, y: 40 }, { x: -90, y: -70, duration: D, ease: 'sine.inOut' }, 0);
+  tl.fromTo('.orb.c', { x: 0, y: 0 }, { x: 70, y: -50, duration: D, ease: 'sine.inOut' }, 0);
+  tl.fromTo('.diag', { x: -120 }, { x: 120, duration: D, ease: 'none' }, 0);
+  tl.fromTo('#progress', { scaleX: 0 }, { scaleX: 1, duration: D, ease: 'none' }, 0);
+
+  tl.fromTo('#title', { y: -28, scale: 0.92 }, { y: 0, scale: 1, duration: 0.45, ease: 'back.out(1.7)' }, 0);
+  tl.fromTo('.underline', { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: 'power2.out' }, 0.14);
+  tl.fromTo('#kicker', { scale: 0.7 }, { scale: 1, duration: 0.36, ease: 'back.out(2)' }, 0.18);
+  tl.fromTo('#handle', { y: 10 }, { y: 0, duration: 0.5, ease: 'power2.out' }, 0.2);
+
+  // Pop-in particle beats to keep the frame lively between cards.
+  addPops();
 
   var kind = sc.kind || 'hook';
-  tl.fromTo('#title', { y: -28, scale: 0.9 }, { y: 0, scale: 1, duration: 0.45, ease: 'back.out(1.7)' }, 0);
-  tl.fromTo('.underline', { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: 'power2.out' }, 0.15);
-  tl.fromTo('#kicker', { scale: 0.7 }, { scale: 1, duration: 0.36, ease: 'back.out(2)' }, 0.2);
-  tl.fromTo('#handle', { y: 10 }, { y: 0, duration: 0.5, ease: 'power2.out' }, 0.25);
-
-  if (kind === 'outro') {
-    var follow = document.getElementById('follow');
-    follow.style.display = 'block';
-    tl.fromTo(follow, { autoAlpha: 0, scale: 0.6, y: 20 }, { autoAlpha: 1, scale: 1, y: 0, duration: 0.45, ease: 'back.out(2)' }, 0.55);
-    tl.to(follow, { scale: 1.06, duration: 0.5, yoyo: true, repeat: -1, ease: 'sine.inOut' }, 1.1);
-    tl.to('#handle', { autoAlpha: 1, scale: 1.08, duration: 0.4, yoyo: true, repeat: -1, ease: 'sine.inOut', transformOrigin: '50% 50%' }, 0.9);
-  }
+  if (kind === 'cards' || kind === 'captions') buildCards();
+  else if (kind === 'steps') buildSteps();
+  else if (kind === 'bars') buildBars();
+  else if (kind === 'outro') buildOutro();
+  else buildHook();
 
   Anim.addCaptions(SPEC, tl, kind === 'hook' ? 'power3.out' : 'back.out(1.8)');
   Anim.finish(SPEC, tl);
   window.__built = true;
+
+  function iconSvg(name, size) {
+    var p = {
+      bolt: '<path d="M54 8 L22 58 L46 58 L38 96 L74 44 L50 44 Z" fill="#1c0b2e"/>',
+      play: '<path d="M30 16 L82 52 L30 88 Z" fill="#1c0b2e"/>',
+      heart: '<path d="M52 88 C16 62 8 42 20 28 C31 15 46 20 52 32 C58 20 73 15 84 28 C96 42 88 62 52 88 Z" fill="#1c0b2e"/>',
+      star: '<path d="M52 10 L64 38 L94 41 L71 61 L78 91 L52 75 L26 91 L33 61 L10 41 L40 38 Z" fill="#1c0b2e"/>',
+      check: '<path d="M16 54 L42 80 L90 22" fill="none" stroke="#1c0b2e" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>',
+      jar: '<rect x="28" y="26" width="52" height="66" rx="10" fill="none" stroke="#1c0b2e" stroke-width="10"/><rect x="34" y="10" width="40" height="14" rx="5" fill="#1c0b2e"/><circle cx="44" cy="58" r="6" fill="#1c0b2e"/><circle cx="60" cy="70" r="6" fill="#1c0b2e"/><circle cx="64" cy="48" r="6" fill="#1c0b2e"/>',
+      phone: '<rect x="28" y="8" width="50" height="88" rx="10" fill="none" stroke="#1c0b2e" stroke-width="10"/><rect x="40" y="76" width="26" height="6" rx="3" fill="#1c0b2e"/>',
+      battery: '<rect x="14" y="28" width="68" height="44" rx="10" fill="none" stroke="#1c0b2e" stroke-width="10"/><rect x="84" y="40" width="10" height="20" rx="4" fill="#1c0b2e"/><rect x="26" y="40" width="24" height="20" fill="#1c0b2e"/>',
+      flame: '<path d="M54 8 C66 30 84 42 82 64 C80 84 66 96 52 96 C36 96 22 84 22 66 C22 54 30 44 36 36 C42 46 46 40 54 8 Z" fill="#1c0b2e"/>',
+      sparkle: '<path d="M52 8 L62 42 L96 52 L62 62 L52 96 L42 62 L8 52 L42 42 Z" fill="#1c0b2e"/>'
+    };
+    var s = size || 96;
+    return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 104 104">' + (p[name] || p.bolt) + '</svg>';
+  }
+
+  function addPops() {
+    var colors = ['#fde047', '#fb7185', '#a855f7', '#38bdf8', '#34d399'];
+    var n = Math.min(10, Math.max(4, Math.floor(D * 0.9)));
+    for (var i = 0; i < n; i++) {
+      var el = document.createElement('div');
+      el.className = 'pop';
+      el.style.left = (8 + ((i * 47) % 84)) + '%';
+      el.style.top = (22 + ((i * 29) % 56)) + '%';
+      el.style.background = colors[i % colors.length];
+      document.getElementById('bg').appendChild(el);
+      var t = 0.5 + i * Math.max(0.35, (D - 1) / Math.max(1, n));
+      if (t < D - 0.2) {
+        tl.fromTo(el, { autoAlpha: 0, scale: 0.2 }, { autoAlpha: 1, scale: 1, duration: 0.16, ease: 'back.out(3)' }, t);
+        tl.to(el, { autoAlpha: 0, scale: 0.3, y: -40, duration: 0.28, ease: 'power1.in' }, Math.min(D - 0.1, t + 0.22));
+      }
+    }
+  }
+
+  function buildHook() {
+    var icon = sc.icon || 'bolt';
+    body.innerHTML = '<div class="stage">' +
+      '<div class="badge"><div class="ring"></div>' + iconSvg(icon, 170) + '</div>' +
+      '<div class="mini" style="left:2%;top:6%">' + iconSvg('star', 54) + '</div>' +
+      '<div class="mini" style="right:2%;top:14%">' + iconSvg('heart', 54) + '</div>' +
+      '<div class="mini" style="left:6%;bottom:8%">' + iconSvg('check', 54) + '</div>' +
+      '<div class="note">' + esc(sc.note || sc.kicker || '') + '</div></div>';
+    tl.fromTo('.badge', { autoAlpha: 0, scale: 0.55, rotate: -10 }, { autoAlpha: 1, scale: 1, rotate: 0, duration: 0.62, ease: 'back.out(1.8)' }, 0.2);
+    tl.to('.badge', { scale: 1.06, duration: 0.55, yoyo: true, repeat: -1, ease: 'sine.inOut' }, 1.1);
+    tl.fromTo('.ring', { rotation: 0, scale: 0.9 }, { rotation: 180, scale: 1.1, duration: D, ease: 'none' }, 0);
+    tl.fromTo('.mini', { autoAlpha: 0, scale: 0.4, y: 24 }, { autoAlpha: 1, scale: 1, y: 0, duration: 0.42, ease: 'back.out(2.2)', stagger: 0.14 }, 0.45);
+    tl.to('.mini', { y: -14, duration: 0.7, yoyo: true, repeat: -1, ease: 'sine.inOut', stagger: 0.12 }, 1.1);
+    tl.fromTo('.note', { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, duration: 0.44, ease: 'power2.out' }, 0.55);
+  }
+
+  function buildCards() {
+    var cards = sc.cards || sc.steps || [
+      { icon: 'jar', label: 'Put cloves in a jar' },
+      { icon: 'bolt', label: 'Shake hard 10 seconds' },
+      { icon: 'check', label: 'Skins fall right off' }
+    ];
+    var html = '<div class="cards">';
+    cards.slice(0, 4).forEach(function (c) {
+      var item = typeof c === 'string' ? { icon: 'check', label: c } : c;
+      html += '<div class="card"><div class="ico">' + iconSvg(item.icon || 'check', 72) +
+        '</div><div class="label">' + esc(item.label || item.text || '') + '</div></div>';
+    });
+    html += '</div>';
+    body.innerHTML = html;
+    tl.fromTo('.card', { autoAlpha: 0, y: 80, scale: 0.7, rotate: -3 }, { autoAlpha: 1, y: 0, scale: 1, rotate: 0, duration: 0.5, ease: 'back.out(1.9)', stagger: 0.22 }, 0.24);
+    tl.to('.card', { y: -12, duration: 0.7, yoyo: true, repeat: -1, ease: 'sine.inOut', stagger: 0.12 }, 1.05);
+    tl.to('.card .ico', { scale: 1.12, duration: 0.42, yoyo: true, repeat: -1, ease: 'sine.inOut', stagger: 0.18 }, 0.9);
+  }
+
+  function buildSteps() {
+    var steps = sc.steps || [];
+    if (!steps.length && sc.cards) steps = sc.cards.map(function (c) { return typeof c === 'string' ? c : (c.label || ''); });
+    var html = '<div class="steps">';
+    steps.slice(0, 5).forEach(function (s, i) {
+      html += '<div class="step"><div class="num">' + (i + 1) + '</div><div class="txt">' + esc(s) + '</div></div>';
+    });
+    html += '</div>';
+    body.innerHTML = html;
+    tl.fromTo('.step', { autoAlpha: 0, x: -80 }, { autoAlpha: 1, x: 0, duration: 0.44, ease: 'power3.out', stagger: 0.22 }, 0.24);
+    tl.fromTo('.step .num', { scale: 0.3, rotate: -30 }, { scale: 1, rotate: 0, duration: 0.42, ease: 'back.out(2.4)', stagger: 0.22 }, 0.3);
+  }
+
+  function buildBars() {
+    var bars = sc.bars || [
+      { label: 'Faster', value: 3, suffix: 'x', pct: 60 },
+      { label: 'Less mess', value: 0, suffix: '%', pct: 14 },
+      { label: 'Total time', value: 10, suffix: 's', pct: 78 }
+    ];
+    var html = '<div class="bars">';
+    bars.slice(0, 3).forEach(function (b) {
+      html += '<div class="bar-col"><div class="bar-value">0</div><div class="bar-track"><div class="bar" style="height:' +
+        Math.max(10, Math.min(96, Number(b.pct) || 60)) + '%"></div></div><div class="bar-label">' + esc(b.label || '') + '</div></div>';
+    });
+    html += '</div>';
+    body.innerHTML = html;
+    document.querySelectorAll('.bar').forEach(function (el, i) {
+      tl.fromTo(el, { scaleY: 0 }, { scaleY: 1, duration: 1.0, ease: 'power3.out' }, 0.34 + i * 0.16);
+    });
+    document.querySelectorAll('.bar-value').forEach(function (el, i) {
+      var b = bars[i] || {};
+      var st = { v: 0 };
+      tl.to(st, {
+        v: Number(b.value) || 0, duration: 1.1, ease: 'power2.out',
+        onUpdate: function () { el.textContent = Math.round(st.v) + (b.suffix || ''); }
+      }, 0.36 + i * 0.16);
+      tl.fromTo(el, { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, duration: 0.35, ease: 'back.out(2)' }, 0.34 + i * 0.16);
+    });
+  }
+
+  function buildOutro() {
+    body.innerHTML = '<div class="stage">' +
+      '<div class="badge"><div class="ring"></div>' + iconSvg('star', 170) + '</div>' +
+      '<div class="pill">' + esc(SPEC.handle) + '</div>' +
+      '<div class="arrow">&#8595;</div>' +
+      '<div class="note2">' + esc(sc.kicker || 'Follow for more') + '</div></div>';
+    tl.fromTo('.badge', { autoAlpha: 0, scale: 0.5, rotate: -14 }, { autoAlpha: 1, scale: 1, rotate: 0, duration: 0.6, ease: 'back.out(1.9)' }, 0.2);
+    tl.fromTo('.pill', { autoAlpha: 0, scale: 0.65, y: 28 }, { autoAlpha: 1, scale: 1, y: 0, duration: 0.5, ease: 'back.out(2.1)' }, 0.42);
+    tl.to('.pill', { scale: 1.07, duration: 0.55, yoyo: true, repeat: -1, ease: 'sine.inOut' }, 1.0);
+    tl.fromTo('.arrow', { autoAlpha: 0, y: -20 }, { autoAlpha: 1, y: 12, duration: 0.5, ease: 'power2.out' }, 0.58);
+    tl.to('.arrow', { y: 28, duration: 0.5, yoyo: true, repeat: -1, ease: 'sine.inOut' }, 1.15);
+    tl.fromTo('.note2', { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.42, ease: 'power2.out' }, 0.7);
+  }
 })();
 </script>
 </body></html>
