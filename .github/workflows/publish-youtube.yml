@@ -35,6 +35,10 @@ on:
         description: YouTube category ID (22 = People & Blogs)
         required: true
         default: '22'
+      token_secret:
+        description: Refresh token secret name to use
+        required: false
+        default: 'YOUTUBE_REFRESH_TOKEN_NATKHAAT_TOONS'
 
 permissions:
   contents: read
@@ -88,17 +92,19 @@ jobs:
           VIDEO_KEY: ${{ inputs.video_key }}
 
       - name: Resolve refresh token for the selected channel
+        env:
+          TOKEN_NATKHAAT: ${{ secrets.YOUTUBE_REFRESH_TOKEN_NATKHAAT_TOONS }}
+          TOKEN_NEXUS: ${{ secrets.YOUTUBE_REFRESH_TOKEN_NEXUSNODE }}
+          TOKEN_BIOHACKER: ${{ secrets.YOUTUBE_REFRESH_TOKEN_ACADEMIC_BIOHACKER }}
+          TOKEN_PRIMARY: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
         run: |
-          case "${{ inputs.channel }}" in
-            natkhat-toons) TOKEN="${{ secrets.YOUTUBE_REFRESH_TOKEN_NATKHAAT_TOONS }}" ;;
-            nexusnode) TOKEN="${{ secrets.YOUTUBE_REFRESH_TOKEN_NEXUSNODE }}" ;;
-            academic-biohacker) TOKEN="${{ secrets.YOUTUBE_REFRESH_TOKEN_ACADEMIC_BIOHACKER }}" ;;
-            *) echo "Unknown channel"; exit 1 ;;
+          case "${{ inputs.token_secret }}" in
+            YOUTUBE_REFRESH_TOKEN_NATKHAAT_TOONS) TOKEN="$TOKEN_NATKHAAT" ;;
+            YOUTUBE_REFRESH_TOKEN_NEXUSNODE) TOKEN="$TOKEN_NEXUS" ;;
+            YOUTUBE_REFRESH_TOKEN_ACADEMIC_BIOHACKER) TOKEN="$TOKEN_BIOHACKER" ;;
+            YOUTUBE_REFRESH_TOKEN) TOKEN="$TOKEN_PRIMARY" ;;
+            *) echo "Unknown token secret"; exit 1 ;;
           esac
-          if [ -z "$TOKEN" ]; then
-            # Fall back to the primary token for this channel, e.g. natkhat-toons.
-            TOKEN="${{ secrets.YOUTUBE_REFRESH_TOKEN }}"
-          fi
           if [ -z "$TOKEN" ]; then echo "No refresh token secret for this channel"; exit 1; fi
           echo "::add-mask::$TOKEN"
           echo "YOUTUBE_REFRESH_TOKEN=$TOKEN" >> "$GITHUB_ENV"
