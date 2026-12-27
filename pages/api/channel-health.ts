@@ -131,7 +131,12 @@ function natkhatToonsChannel(): ChannelHealthRow {
     const entries = decision ? Object.values(decision) : [];
     const mine = entries.filter((entry) => entry && entry.channel === 'natkhat-toons');
     const latest = mine[mine.length - 1];
-    if (!latest) return row;
+    if (!latest) {
+      row.lastError = decision
+        ? 'state/format-decision-state.json has no natkhat-toons entry'
+        : 'state/format-decision-state.json not found in the runtime bundle';
+      return row;
+    }
     row.lastPostDate = latest.lastPostedIST || NONE;
     if (latest.failed) {
       row.state = 'failed';

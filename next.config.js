@@ -21,6 +21,12 @@ const nextConfig = {
     }
     return config;
   },
+  // /api/channel-health reads state/ and queue/ files at runtime; include them in the serverless bundle.
+  experimental: {
+    outputFileTracingIncludes: {
+      '/api/channel-health': ['./state/**/*', './queue/**/*'],
+    },
+  },
   // Optimize images
   images: {
     remotePatterns: [
