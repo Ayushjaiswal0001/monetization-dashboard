@@ -44,6 +44,7 @@ interface HealthSnapshot {
   error?: string;
   decisionState?: Record<string, DecisionEntry> | null;
   drafts?: Record<string, number | null>;
+  episodes?: Record<string, number | null>;
 }
 
 const NONE = '—';
@@ -89,9 +90,13 @@ function fmtNext(crons: string[]): string {
 
 function draftsLabel(snapshot: HealthSnapshot, dir: string): string {
   if (!snapshot.drafts) return 'snapshot missing';
-  const count = snapshot.drafts[dir];
-  if (count === null || count === undefined) return '0 (no queue folder)';
-  return count === 0 ? '0 drafts' : `${count} draft${count === 1 ? '' : 's'} in ${dir}`;
+  const mp4 = snapshot.drafts[dir];
+  const episodes = snapshot.episodes ? snapshot.episodes[dir] || 0 : 0;
+  if (mp4 === null || mp4 === undefined) {
+    return episodes > 0 ? `${episodes} episode manifest${episodes === 1 ? '' : 's'}` : '0 (no queue folder)';
+  }
+  if (episodes > 0) return `${mp4} mp4, ${episodes} episode manifest${episodes === 1 ? '' : 's'} in ${dir}`;
+  return mp4 === 0 ? '0 drafts' : `${mp4} draft${mp4 === 1 ? '' : 's'} in ${dir}`;
 }
 
 /**
@@ -154,7 +159,9 @@ function natkhatToonsChannel(snapshot: HealthSnapshot): ChannelHealthRow {
 }
 
 function hindiStoriesChannel(snapshot: HealthSnapshot): ChannelHealthRow {
-  const hasDraftsDir = snapshot.drafts ? snapshot.drafts['queue/hindi-stories'] !== null && snapshot.drafts['queue/hindi-stories'] !== undefined : false;
+  const hasDraftsDir = Boolean(
+    snapshot.drafts && (snapshot.drafts['queue/hindi-stories'] ?? 0) > 0 || snapshot.episodes && (snapshot.episodes['queue/hindi-stories'] ?? 0) > 0
+  );
   return {
     id: 'hindi-stories',
     label: 'Hindi Stories',

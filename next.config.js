@@ -13,19 +13,32 @@ function buildChannelHealthSnapshot() {
       return null;
     }
   };
+  const episodeCount = (dir) => {
+    try {
+      return fs.readdirSync(path.join(root, dir), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(root, dir, entry.name, 'episode.json')))
+        .length;
+    } catch {
+      return null;
+    }
+  };
+  const dirs = ['queue/natkhat-toons', 'queue/hindi-stories', 'queue/clipnest'];
+  const drafts = {};
+  const episodes = {};
+  for (const dir of dirs) {
+    drafts[dir] = draftCount(dir);
+    episodes[dir] = episodeCount(dir);
+  }
   try {
     const decisionState = JSON.parse(fs.readFileSync(path.join(root, 'state', 'format-decision-state.json'), 'utf8'));
+    return { builtAt: new Date().toISOString(), decisionState, drafts, episodes };
+  } catch (error) {
     return {
       builtAt: new Date().toISOString(),
-      decisionState,
-      drafts: {
-        'queue/natkhat-toons': draftCount('queue/natkhat-toons'),
-        'queue/hindi-stories': draftCount('queue/hindi-stories'),
-        'queue/clipnest': draftCount('queue/clipnest'),
-      },
+      error: error instanceof Error ? error.message : String(error),
+      drafts,
+      episodes,
     };
-  } catch (error) {
-    return { builtAt: new Date().toISOString(), error: error instanceof Error ? error.message : String(error) };
   }
 }
 
