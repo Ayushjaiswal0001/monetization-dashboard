@@ -41,6 +41,8 @@ interface DecisionEntry {
   videoId?: string;
   postUrl?: string;
   title?: string;
+  authStatus?: string;
+  lastError?: string;
 }
 
 interface HealthSnapshot {
@@ -154,8 +156,8 @@ function natkhatToonsChannel(snapshot: HealthSnapshot): ChannelHealthRow {
   const postUrl = latest.postUrl || (latest.videoId ? `https://www.youtube.com/watch?v=${latest.videoId}` : null);
   if (latest.failed) {
     row.state = 'failed';
-    row.authStatus = 'Publish route not configured';
-    row.lastError = `Publish trigger got no confirmation ID: /api/instagram-publish returned HTTP 503 (publishing not configured). Recorded ${latest.decisionTimestamp || 'unknown time'}`;
+    row.authStatus = latest.authStatus || 'Publish route not configured';
+    row.lastError = latest.lastError || `Publish trigger got no confirmation ID: /api/instagram-publish returned HTTP 503 (publishing not configured). Recorded ${latest.decisionTimestamp || 'unknown time'}`;
   } else if (postUrl) {
     row.state = 'ok';
     row.authStatus = 'OK';
