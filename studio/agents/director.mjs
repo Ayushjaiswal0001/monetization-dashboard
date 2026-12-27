@@ -14,6 +14,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { completeJson, extractJsonObject, loadGroqKeys } from '../groq-client.mjs';
 import { getChannelCast } from '../cast-svg.mjs';
 import { detectTheme } from '../bgm.mjs';
@@ -75,8 +76,28 @@ const EMOTIONS = ['neutral', 'excited', 'serious', 'whisper', 'shocked', 'angry'
 const THEMES = ['tech', 'science', 'kids', 'hacks', 'heroic'];
 const ICONS = ['jar', 'bolt', 'check', 'star', 'heart', 'play', 'phone', 'battery', 'flame', 'sparkle'];
 
+const STYLES_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'config', 'styles.json');
+let STYLES_CONFIG = {};
+try { STYLES_CONFIG = JSON.parse(fs.readFileSync(STYLES_PATH, 'utf8')); } catch (e) { STYLES_CONFIG = { channels: {} }; }
+
+function channelStyleMeta(channel) {
+  const meta = (STYLES_CONFIG.channels && STYLES_CONFIG.channels[channel]) || {};
+  const primary = String(meta.primary || 'stick-figure').trim().toLowerCase();
+  const allowed = Array.isArray(meta.allowed) && meta.allowed.length
+    ? meta.allowed.map((s) => String(s).trim().toLowerCase())
+    : [primary];
+  return { primary, allowed };
+}
+
+function validateStyle(channel, requested) {
+  const meta = channelStyleMeta(channel);
+  const v = String(requested || '').trim().toLowerCase();
+  if (meta.allowed.includes(v)) return v;
+  return meta.primary;
+}
+
 function parseArgs(argv) {
-  const out = { job: process.env.STUDIO_JOB_DIR || null, channel: null, format: 'short', topic: '', help: false };
+  const out = { job: process.env.STUDIO_JOB_DIR || null, channel: null, format: 'short', topic: '', style: process.env.STUDIO_STYLE || null, help: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => argv[++i];
@@ -84,6 +105,7 @@ function parseArgs(argv) {
     else if (a === '--channel' || a === '-c') out.channel = String(next() || '').toLowerCase();
     else if (a === '--format' || a === '-f') out.format = String(next() || 'short').toLowerCase();
     else if (a === '--topic') out.topic = String(next() || '');
+    else if (a === '--style') out.style = String(next() || '').trim().toLowerCase();
     else if (a === '--help' || a === '-h') out.help = true;
     else throw new Error(`Unknown argument: ${a}`);
   }
@@ -114,23 +136,33 @@ function pickEnum(value, allowed, fallback) {
   return allowed.includes(v) ? v : fallback;
 }
 
-function buildPrompt({ channel, format, topic, cast, theme }) {
+function buildPrompt({ channel, format, topic, cast, theme, styleMeta }) {
   const meta = CHANNELS[channel];
   const chars = cast.characters.map((c) => `${c.id} (${c.name}, ${c.role})`).join('; ');
   const target = format === 'long' ? '8 shots, each 5 to 7 seconds, total about 48 seconds' : '6 shots, each 3.5 to 5 seconds, total about 24 seconds';
   return `You are the video director for a short-form 2D animated channel ${meta.handle}.
 Channel style: ${meta.style}
 Channel theme music: ${theme} (use theme "heroic" ONLY for epic, heroic, motivational, battle, legend or comeback topics).
+Animation styles allowed for this channel: ${styleMeta.allowed.join(', ')} (primary: ${styleMeta.primary}).
+You may pick a secondary style from the allowed list when the script genuinely fits it: vox for data/diagrams/timelines, sims for daily-routine/room/life-sim scenes, stick-figure for fast explanations/metaphors, roblox for blocky story/gaming beats. Otherwise use the primary style.
+Set shotlist.style (and script.style) to the chosen style, and shotlist.styleReason (and script.styleReason) to a short reason.
 Characters available: ${chars}. The narrator id is "narrator".
 ${topic ? `Topic: ${topic}` : 'Pick a fresh, useful topic for this channel.'}
 
 Create a ${format} video plan with ${target}.
 Rules:
 - Shot 1 is a strong 2 second hook. Start with a bold claim or question.
+- FORBID slow intros/greetings. Line 1 must be a 0-3s Hook Stack: curiosity gap, contrarian take, or specific result. Do NOT start with "hey", "welcome", "in this video", or "today we".
 - Use multi-character dialogue: mix the narrator and the character ids. Vary emotions.
 - Every line must fit its shot: about 2.3 words per second of shot time. Keep lines short and punchy.
 - Short format ends with a loopable call to action.
 - On-screen text must be short (max 6 words for titles, max 40 chars for labels).
+- RETENTION ENGINEERING (REQUIRED):
+  - "openLoop": a question or promise opened in line 1 (string).
+  - "payoffLine": 0-based index of the line where openLoop closes. Must be in the final 20% of lines.
+  - "loopBridge": final sentence fragment that seamlessly feeds back into line 1 (Shorts loop). Empty string for long-form.
+  - Shotlist must trigger a visual pattern interrupt (cut, zoom, card pop, or SFX cue) every 1.5-3s for Shorts and every 60-90s for long-form.
+  - No shot in Shorts may run > 3.5s without a visual/camera transition (cameraMove, cutType, or sfxCue).
 
 Allowed templateType values for ${channel} and the shape of onScreenText:
 ${Object.entries(meta.templateTypes).map(([k, v]) => `  ${k}: ${v}`).join('\n')}
@@ -146,10 +178,15 @@ Return ONE JSON object with exactly two keys: "script" and "shotlist".
 "script": {
   "title": "video title", "caption": "one caption line", "hashtags": ["#tag1", "#tag2", "#tag3"],
   "theme": "${theme}",
+  "openLoop": "question or promise opened in line 1",
+  "payoffLine": 0,
+  "loopBridge": "final sentence fragment feeding back into line 1",
   "lines": [ { "id": "l1", "shotId": "shot_01", "speaker": "narrator", "text": "spoken line", "emotion": "excited", "pauseMs": 120 } ]
 }
 "shotlist": {
   "theme": "${theme}",
+  "style": "${styleMeta ? styleMeta.primary : 'stick-figure'}",
+  "styleReason": "short reason",
   "shots": [ {
     "id": "shot_01", "duration": 4.0, "templateType": "hook",
     "onScreenText": { ...matches the templateType shape... },
@@ -160,7 +197,7 @@ Return ONE JSON object with exactly two keys: "script" and "shotlist".
 Every shot id must match shotId values in lines. Each shot must have at least one line. Each character id must be a valid character id. Return JSON only.`;
 }
 
-function normalizePlan(raw, { channel, format, topic, cast, fallbackTheme }) {
+function normalizePlan(raw, { channel, format, topic, cast, fallbackTheme, style, styleReason }) {
   const meta = CHANNELS[channel];
   const validCharIds = new Set(cast.characters.map((c) => c.id));
   const allowedTemplates = Object.keys(meta.templateTypes);
@@ -235,8 +272,53 @@ function normalizePlan(raw, { channel, format, topic, cast, fallbackTheme }) {
   }
   // Remove shots that ended up with no dialogue mapping? All shots now have lines.
 
+  // Retention engineering fields
+  let openLoop = String(scriptIn.openLoop || '').trim();
+  let payoffLineRaw = scriptIn.payoffLine;
+  let payoffLine = null;
+  if (typeof payoffLineRaw === 'number' && Number.isFinite(payoffLineRaw)) {
+    payoffLine = Math.round(payoffLineRaw);
+  } else if (typeof payoffLineRaw === 'string') {
+    const m = payoffLineRaw.match(/(\d+)/);
+    if (m) payoffLine = parseInt(m[1], 10);
+    if (/^l\d+$/i.test(payoffLineRaw.trim())) {
+      payoffLine = parseInt(payoffLineRaw.trim().slice(1), 10) - 1;
+    }
+  }
+  if (payoffLine !== null && payoffLine > lines.length) payoffLine = payoffLine - 1;
+  const minPayoff = Math.max(0, Math.floor(lines.length * 0.7));
+  if (payoffLine === null || !Number.isFinite(payoffLine) || payoffLine < minPayoff || payoffLine >= lines.length) {
+    payoffLine = lines.length - 1;
+  }
+  let loopBridge = String(scriptIn.loopBridge || '').trim();
+  if (!openLoop && lines.length > 0) openLoop = lines[0].text;
+  if (!loopBridge && format === 'short' && lines.length > 0) {
+    const last = lines[lines.length - 1].text;
+    loopBridge = last.split(' ').slice(-5).join(' ');
+  }
+
+  // Enforce pacing transitions for long shots in shorts
+  if (format === 'short') {
+    for (const shot of shots) {
+      if (shot.duration > 3.5) {
+        const hasTransition = (shot.cameraMove && shot.cameraMove !== 'static') ||
+          (shot.cutType && shot.cutType !== 'hard_cut') ||
+          (shot.sfxCue && shot.sfxCue !== 'none');
+        if (!hasTransition) {
+          shot.cameraMove = 'slow_zoom_in';
+          shot.sfxCue = 'pop';
+        }
+      }
+    }
+  }
+
   const totalDuration = Number(shots.reduce((s, x) => s + x.duration, 0).toFixed(2));
   const theme = pickEnum(shotIn.theme || scriptIn.theme, THEMES, fallbackTheme);
+  const styleMeta = channelStyleMeta(channel);
+  const rawStyle = (style != null && style !== '') ? style : (shotIn.style || scriptIn.style);
+  const resolvedStyle = validateStyle(channel, rawStyle || styleMeta.primary);
+  let resolvedReason = (styleReason != null && styleReason !== '') ? styleReason : (shotIn.styleReason || scriptIn.styleReason || '');
+  if (!resolvedReason) resolvedReason = resolvedStyle === styleMeta.primary ? 'primary style for channel' : 'secondary style chosen for this script';
   const hashtags = Array.isArray(scriptIn.hashtags)
     ? scriptIn.hashtags.map((h) => String(h).startsWith('#') ? String(h) : `#${h}`).filter((h) => h.length > 1).slice(0, 8)
     : [];
@@ -249,6 +331,11 @@ function normalizePlan(raw, { channel, format, topic, cast, fallbackTheme }) {
     caption: String(scriptIn.caption || '').slice(0, 300),
     hashtags,
     theme,
+    openLoop,
+    payoffLine,
+    loopBridge: format === 'short' ? loopBridge : '',
+    style: resolvedStyle,
+    styleReason: resolvedReason,
     targetDuration: totalDuration,
     characters: cast.characters.map((c) => ({ id: c.id, name: c.name })),
     lines,
@@ -259,6 +346,8 @@ function normalizePlan(raw, { channel, format, topic, cast, fallbackTheme }) {
     topic: topic || '',
     title: script.title,
     theme,
+    style: resolvedStyle,
+    styleReason: resolvedReason,
     totalDuration,
     shots,
   };
@@ -313,7 +402,7 @@ const FALLBACK_CAMERA = [
   { shotType: 'wide', cameraMove: 'slow_zoom_in', cutType: 'flash', sfxCue: 'riser' },
 ];
 
-function buildFallback({ channel, format, topic, cast }) {
+function buildFallback({ channel, format, topic, cast, style, styleReason }) {
   const scenes = FALLBACK_SCENES[channel];
   const chars = cast.characters;
   const count = format === 'long' ? 8 : scenes.length;
@@ -354,16 +443,21 @@ function buildFallback({ channel, format, topic, cast }) {
   const totalDuration = Number(shots.reduce((s, x) => s + x.duration, 0).toFixed(2));
   const theme = detectTheme({ channel, topic, title: shots[0].onScreenText.title });
   const title = topic || shots[0].onScreenText.title;
+  const openLoopText = lines.length > 0 ? lines[0].text : title;
+  const loopBridgeText = format === 'short' ? (lines.length > 0 ? lines[lines.length - 1].text.split(' ').slice(-5).join(' ') : '') : '';
   return normalizePlan({
     script: {
       title,
       caption: `${title} ${cast.handle}`,
       hashtags: [`#${channel.replace(/_/g, '')}`, '#shorts', '#2danimation'],
       theme,
+      openLoop: openLoopText,
+      payoffLine: lines.length - 1,
+      loopBridge: loopBridgeText,
       lines,
     },
     shotlist: { theme, shots },
-  }, { channel, format, topic, cast, fallbackTheme: theme });
+  }, { channel, format, topic, cast, fallbackTheme: theme, style, styleReason });
 }
 
 async function generateWithLlm(prompt) {
@@ -404,15 +498,29 @@ async function main() {
   const jobDir = path.resolve(opts.job);
   ensureDir(jobDir);
 
+  const styleMeta = channelStyleMeta(channel);
+  // CLI / env style override takes precedence over any LLM choice.
+  let forcedStyle = null;
+  let forcedReason = '';
+  if (opts.style) {
+    if (styleMeta.allowed.includes(opts.style)) {
+      forcedStyle = opts.style;
+      forcedReason = 'manual override';
+    } else {
+      console.log(`[director] style "${opts.style}" not allowed for ${channel}; falling back to primary ${styleMeta.primary}`);
+      forcedStyle = styleMeta.primary;
+      forcedReason = 'primary fallback (invalid override)';
+    }
+  }
   console.log('=== Stage 1: Director ===');
-  console.log(`Channel: ${channel}  Format: ${opts.format}  Theme: ${theme}`);
-  const prompt = buildPrompt({ channel, format: opts.format, topic: opts.topic, cast, theme });
+  console.log(`Channel: ${channel}  Format: ${opts.format}  Theme: ${theme}  Style: ${forcedStyle || 'llm/auto'} (primary ${styleMeta.primary}, allowed ${styleMeta.allowed.join(',')})`);
+  const prompt = buildPrompt({ channel, format: opts.format, topic: opts.topic, cast, theme, styleMeta });
 
   let plan;
   let provider = 'fallback';
   try {
     const raw = await generateWithLlm(prompt);
-    plan = normalizePlan(raw, { channel, format: opts.format, topic: opts.topic, cast, fallbackTheme: theme });
+    plan = normalizePlan(raw, { channel, format: opts.format, topic: opts.topic, cast, fallbackTheme: theme, style: forcedStyle, styleReason: forcedReason });
     provider = loadGroqKeys().length > 0 ? 'groq/gemini' : 'gemini';
   } catch (err) {
     if (/No LLM available/.test(err.message)) {
@@ -421,7 +529,7 @@ async function main() {
       console.log(`[director] LLM plan failed (${err.message.slice(0, 300)}); using local storyline`);
       provider = 'fallback';
     }
-    plan = buildFallback({ channel, format: opts.format, topic: opts.topic, cast });
+    plan = buildFallback({ channel, format: opts.format, topic: opts.topic, cast, style: forcedStyle, styleReason: forcedReason });
   }
 
   // If the LLM did not set a good theme but the topic is heroic, switch to heroic music theme.

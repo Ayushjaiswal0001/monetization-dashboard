@@ -62,6 +62,60 @@ function analyzeFrame(file, t) {
   };
 }
 
+function charBbox(cast, templateType, format, W) {
+  const cw = 340, ch = Math.round(cw * 520 / 360);
+  const isShort = format === 'short';
+  const railY = isShort ? 500 : 850;
+  const isChartData = templateType === 'bars' || templateType === 'diagram';
+  let x, y;
+  if (cast.side === 'right') {
+    x = W - cw - 30;
+  } else {
+    x = 30;
+  }
+  if (isChartData) {
+    y = isShort ? 1080 : 540;
+  } else {
+    y = railY;
+  }
+  return { x, y, w: cw, h: ch };
+}
+
+function contentBboxes(shot, format, W) {
+  const boxes = [];
+  const isShort = format === 'short';
+  const bodyTop = isShort ? 420 : 300;
+  const bodyBottom = isShort ? 1060 : 780;
+  const type = String(shot.templateType || '').toLowerCase();
+  const chars = shot.characters || [];
+  const hasLeftChar = chars.some(function (c) { return !c.side || c.side === 'left' || c.side === 'center'; });
+  const hasRightChar = chars.some(function (c) { return c.side === 'right'; });
+  // Account for gutters added when character is active
+  let bodyLeft = 70, bodyRight = W - 70;
+  if (hasLeftChar) bodyLeft = 380;
+  if (hasRightChar) bodyRight = W - 380;
+  if (type === 'code') {
+    const cw = Math.min(600, bodyRight - bodyLeft);
+    const cx = bodyLeft + (bodyRight - bodyLeft - cw) / 2;
+    boxes.push({ x: cx, y: bodyTop + 20, w: cw, h: 400, label: 'code-window' });
+  } else if (type === 'bars') {
+    boxes.push({ x: bodyLeft, y: bodyTop, w: bodyRight - bodyLeft, h: bodyBottom - bodyTop, label: 'bars' });
+  } else if (type === 'diagram') {
+    boxes.push({ x: bodyLeft, y: bodyTop, w: bodyRight - bodyLeft, h: bodyBottom - bodyTop, label: 'diagram' });
+  } else if (type === 'steps') {
+    const sw = Math.min(600, bodyRight - bodyLeft);
+    const sx = bodyLeft + (bodyRight - bodyLeft - sw) / 2;
+    boxes.push({ x: sx, y: bodyTop, w: sw, h: bodyBottom - bodyTop, label: 'steps' });
+  } else if (type === 'cards') {
+    boxes.push({ x: bodyLeft, y: bodyTop, w: bodyRight - bodyLeft, h: bodyBottom - bodyTop, label: 'cards' });
+  }
+  return boxes;
+}
+
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) { console.log('Usage: node studio/agents/critic.mjs --job <job_dir>'); return; }
@@ -81,7 +135,7 @@ async function main() {
 
   if (!fs.existsSync(renderPath)) {
     addCheck('render_exists', false, `Missing ${renderPath}`, 'executor');
-    const report = { status: 'FAIL', channel: null, format: null, checks, reasons, failedStage: 'executor', uploadBlocked: true, generatedAt: new Date().toISOString() };
+    const report = { status: 'FAIL', channel: null, format: null, style: null, styleReason: null, checks, reasons, failedStage: 'executor', uploadBlocked: true, generatedAt: new Date().toISOString() };
     writeJson(path.join(jobDir, '05_critic_report.json'), report);
     console.error('[critic] FAIL: render missing');
     process.exitCode = 1;
@@ -90,10 +144,15 @@ async function main() {
 
   const manifest = fs.existsSync(manifestPath) ? readJson(manifestPath) : null;
   const script = fs.existsSync(scriptPath) ? readJson(scriptPath) : null;
+  const shotlistPath = path.join(jobDir, '02_shotlist.json');
+  const shotlist = fs.existsSync(shotlistPath) ? readJson(shotlistPath) : null;
   const format = (manifest && manifest.format) || (script && script.format) || 'short';
   const expectedWidth = format === 'long' ? 1920 : 1080;
   const expectedHeight = format === 'long' ? 1080 : 1920;
   const expectedDuration = manifest && Number(manifest.totalDuration) ? Number(manifest.totalDuration) : null;
+  const style = (shotlist && shotlist.style) || (script && script.style) || null;
+  const styleReason = (shotlist && shotlist.styleReason) || (script && script.styleReason) || null;
+  console.log(`Style: ${style || 'unknown'}${styleReason ? ` (${styleReason})` : ''}`);
 
   const media = probeMedia(renderPath);
   const video = media.video || {};
@@ -145,12 +204,97 @@ async function main() {
     }
   }
 
+  // Bounding-box overlap check: character vs card/bar/code bounds
+  if (shotlist && Array.isArray(shotlist.shots)) {
+    const W = expectedWidth;
+    const fmt = format;
+    let overlapFound = false;
+    const overlapDetails = [];
+    for (const shot of shotlist.shots) {
+      const type = String(shot.templateType || '').toLowerCase();
+      const boxes = contentBboxes(shot, fmt, W);
+      for (const cast of shot.characters || []) {
+        const cb = charBbox(cast, type, fmt, W);
+        for (const box of boxes) {
+          if (rectsOverlap(cb, box)) {
+            overlapFound = true;
+            overlapDetails.push(`${shot.id}: char ${cast.id} (${cast.side || 'left'}) overlaps ${box.label}`);
+          }
+        }
+      }
+    }
+    addCheck('no_character_ui_overlap', !overlapFound,
+      overlapFound ? overlapDetails.join('; ') : 'No character overlaps card/bar/code bounds', 'executor');
+  }
+
+  // Retention engineering gates
+  const scriptLines = script && Array.isArray(script.lines) ? script.lines : [];
+
+  // no_fluff_intro: fail if line 1 starts with fluff phrases
+  const firstLineText = scriptLines.length > 0 ? String(scriptLines[0].text || '').trim().toLowerCase() : '';
+  const fluffStarters = ['hey', 'welcome', 'in this video', 'today we'];
+  const isFluff = fluffStarters.some((s) => firstLineText.startsWith(s));
+  addCheck('no_fluff_intro', !isFluff,
+    isFluff ? `Line 1 starts with fluff: "${firstLineText.slice(0, 50)}"` : `Line 1 OK: "${firstLineText.slice(0, 50)}"`,
+    'director');
+
+  // open_loop_present: fail if openLoop missing or resolves before final 30% of lines
+  const openLoop = script ? script.openLoop : null;
+  const payoffLineRaw = script ? script.payoffLine : null;
+  const hasOpenLoop = typeof openLoop === 'string' && openLoop.trim().length > 0;
+  let payoffInFinal30 = false;
+  if (hasOpenLoop && payoffLineRaw !== null && payoffLineRaw !== undefined) {
+    let idx = payoffLineRaw;
+    if (typeof idx === 'string') {
+      if (/^l\d+$/i.test(idx.trim())) {
+        idx = parseInt(idx.trim().slice(1), 10) - 1;
+      } else {
+        const m = idx.match(/(\d+)/);
+        if (m) idx = parseInt(m[1], 10);
+      }
+    }
+    if (typeof idx === 'number' && Number.isFinite(idx)) {
+      if (idx > scriptLines.length) idx = idx - 1;
+      if (idx >= scriptLines.length) idx = scriptLines.length - 1;
+      const minIdx = Math.floor(scriptLines.length * 0.7);
+      payoffInFinal30 = idx >= minIdx;
+    }
+  }
+  addCheck('open_loop_present', hasOpenLoop && payoffInFinal30,
+    hasOpenLoop
+      ? (payoffInFinal30
+        ? `openLoop present, payoffLine ${payoffLineRaw} in final 30% of ${scriptLines.length} lines`
+        : `openLoop present but payoffLine ${payoffLineRaw} resolves before final 30% of ${scriptLines.length} lines`)
+      : 'openLoop missing or empty',
+    'director');
+
+  // pacing_interrupts: fail Shorts if any shot runs > 3.5s without a visual/camera transition
+  if (format === 'short' && shotlist && Array.isArray(shotlist.shots)) {
+    const badShots = [];
+    for (const shot of shotlist.shots) {
+      const dur = Number(shot.duration) || 0;
+      if (dur > 3.5) {
+        const hasTransition = (shot.cameraMove && shot.cameraMove !== 'static') ||
+          (shot.cutType && shot.cutType !== 'hard_cut') ||
+          (shot.sfxCue && shot.sfxCue !== 'none');
+        if (!hasTransition) {
+          badShots.push(`${shot.id} (${dur}s, no transition)`);
+        }
+      }
+    }
+    addCheck('pacing_interrupts', badShots.length === 0,
+      badShots.length === 0 ? 'All shots >3.5s have transitions' : `Shots >3.5s without transition: ${badShots.join(', ')}`,
+      'director');
+  }
+
   const status = reasons.length === 0 ? 'PASS' : 'FAIL';
   const failedStage = reasons.length ? reasons[0].stage : null;
   const report = {
     status,
     channel: manifest ? manifest.channel : (script ? script.channel : null),
     format,
+    style,
+    styleReason,
     render: path.basename(renderPath),
     uploadBlocked: status === 'FAIL',
     failedStage,
