@@ -1,5 +1,33 @@
 /** @type {import('next').NextConfig} */
 const path = require('path');
+const fs = require('fs');
+
+// Build-time snapshot of local state/ and queue/ files for /api/channel-health.
+// Vercel serverless does not ship those folders, so read them once at build time.
+function buildChannelHealthSnapshot() {
+  const root = __dirname;
+  const draftCount = (dir) => {
+    try {
+      return fs.readdirSync(path.join(root, dir)).filter((name) => /\.(mp4|mov)$/i.test(name)).length;
+    } catch {
+      return null;
+    }
+  };
+  try {
+    const decisionState = JSON.parse(fs.readFileSync(path.join(root, 'state', 'format-decision-state.json'), 'utf8'));
+    return {
+      builtAt: new Date().toISOString(),
+      decisionState,
+      drafts: {
+        'queue/natkhat-toons': draftCount('queue/natkhat-toons'),
+        'queue/hindi-stories': draftCount('queue/hindi-stories'),
+        'queue/clipnest': draftCount('queue/clipnest'),
+      },
+    };
+  } catch (error) {
+    return { builtAt: new Date().toISOString(), error: error instanceof Error ? error.message : String(error) };
+  }
+}
 
 const nextConfig = {
   reactStrictMode: true,
@@ -21,11 +49,9 @@ const nextConfig = {
     }
     return config;
   },
-  // /api/channel-health reads state/ and queue/ files at runtime; include them in the serverless bundle.
-  experimental: {
-    outputFileTracingIncludes: {
-      '/api/channel-health': ['./state/**/*', './queue/**/*'],
-    },
+  // Local channel-health snapshot, computed at build time and read by /api/channel-health.
+  env: {
+    CHANNEL_HEALTH_SNAPSHOT: JSON.stringify(buildChannelHealthSnapshot()),
   },
   // Optimize images
   images: {
