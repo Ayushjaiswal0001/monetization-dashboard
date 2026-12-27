@@ -4,12 +4,14 @@
 Steps:
   1. Resolve {STYLE}/{CHAR_n} placeholders in image_prompt, end_frame_prompt and
      motion_prompt -> resolved-manifest.json (no placeholder leaks downstream).
-  2. Synthesize narration per clip with edge-tts (en-US-JennyNeural).
-  3. Render each 5s clip: still card image -> 1080x1920 30fps zoompan + VO + SFX.
+  2. Synthesize narration per clip with edge-tts (en-US-JennyNeural), capturing
+     word-level timing for pop captions.
+  3. Render each 5s clip: still card image -> 1080x1920 30fps varied camera
+     choreography + burned-in pop captions (word-level SRT) + SFX.
   4. Concat clips, mix ducked BGM, loudnorm to -14 LUFS, 48 kHz stereo AAC 192k,
-     yuv420p, +faststart -> momo-sneeze-kite-final.mp4.
+     yuv420p, +faststart -> output mp4.
 
-Usage: python scripts/build_momo_episode.py [--skip-tts] [--episode DIR]
+Usage: python scripts/build_momo_episode.py [--skip-tts] [--episode DIR] [--output NAME]
 """
 from __future__ import annotations
 
@@ -32,7 +34,21 @@ BGM = ROOT / "assets" / "bgm" / "natkhat_toons_kids.mp3"
 SFX_DIR = ROOT / "assets" / "sfx"
 TAG = re.compile(r"\{(STYLE|CHAR_\d)\}")
 
-# Per-clip SFX cues: (asset, start_sec, gain). Kept quiet under narration.
+# Per-clip camera choreography (zoompan expressions). Varies motion per scene.
+CAMERA_MODES = {
+    1: "push",      # slow push-in
+    2: "panright",  # gentle pan right
+    3: "punch",     # punch-in on sneeze beat
+    4: "panleft",   # tracking left
+    5: "push",      # slow zoom in
+    6: "push",      # close-up push
+    7: "punch",     # sneeze punch
+    8: "panup",     # tilt up follow kite
+    9: "drift",     # subtle micro-drift
+    10: "push",     # ease back to scene 1
+}
+
+# Per-clip SFX cues: (asset, start_sec, gain).
 SFX_CUES = {
     1: [("pop", 0.15, 0.25), ("whoosh", 2.6, 0.18)],
     2: [("click", 0.2, 0.22)],
@@ -48,6 +64,7 @@ SFX_CUES = {
 
 
 def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
+    kw.setdefault("cwd", str(ROOT))
     return subprocess.run(cmd, check=True, capture_output=True, text=True, **kw)
 
 
@@ -104,7 +121,6 @@ def probe_duration(path: Path) -> float:
 
 
 def trim_silence(src: Path, dst: Path) -> None:
-    """Strip leading/trailing TTS silence so short clips are not cut off by the 5s window."""
     run([
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(src),
         "-af", "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-45dB,areverse,"
@@ -119,11 +135,11 @@ async def synth_all(clips: list[dict], audio_dir: Path) -> None:
     async def one(clip: dict) -> None:
         text = clip["narration"]
         raw = audio_dir / f"vo_{clip['scene_id']:02d}.mp3"
+        meta = audio_dir / f"vo_{clip['scene_id']:02d}.json"
         trimmed = audio_dir / f"vo_{clip['scene_id']:02d}_trim.wav"
-        # Speech must fit inside 5s minus 0.25s lead-in and a small tail.
         for rate_pct in (2, 12, 22, 32, 45):
-            comm = edge_tts.Communicate(text, VOICE, rate=f"+{rate_pct}%", pitch=VOICE_PITCH)
-            await comm.save(str(raw))
+            comm = edge_tts.Communicate(text, VOICE, rate=f"+{rate_pct}%", pitch=VOICE_PITCH, boundary="WordBoundary")
+            await comm.save(str(raw), str(meta))
             if not raw.exists() or raw.stat().st_size < 1000:
                 continue
             await asyncio.to_thread(trim_silence, raw, trimmed)
@@ -136,6 +152,49 @@ async def synth_all(clips: list[dict], audio_dir: Path) -> None:
     await asyncio.gather(*(one(c) for c in clips))
 
 
+def generate_srt(ep_dir: Path, audio_dir: Path, clips: list[dict]) -> None:
+    import edge_tts
+    clips_dir = ep_dir / "clips"
+    clips_dir.mkdir(parents=True, exist_ok=True)
+    for c in clips:
+        sid = c["scene_id"]
+        meta = audio_dir / f"vo_{sid:02d}.json"
+        srt_path = clips_dir / f"clip_{sid:02d}.srt"
+        if not meta.exists():
+            # No timing data; skip captions for this clip.
+            srt_path.write_text("", encoding="utf-8")
+            continue
+        sub = edge_tts.SubMaker()
+        for line in meta.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            msg = json.loads(line)
+            if msg.get("type") in ("WordBoundary", "SentenceBoundary"):
+                sub.feed(msg)
+        try:
+            srt = sub.get_srt()
+        except Exception:
+            srt = ""
+        srt_path.write_text(srt, encoding="utf-8")
+
+
+def zoompan_expr(mode: str, frames: int) -> str:
+    if mode == "push":
+        return f"zoompan=z='min(zoom+0.0009,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps={FPS}"
+    if mode == "punch":
+        return f"zoompan=z='if(lt(on,8),1.0,min(zoom+0.0025,1.18))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps={FPS}"
+    if mode == "panright":
+        return f"zoompan=z='1.06':x='min(iw-iw/zoom,on*2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps={FPS}"
+    if mode == "panleft":
+        return f"zoompan=z='1.06':x='max(0,iw-iw/zoom-on*2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps={FPS}"
+    if mode == "panup":
+        return f"zoompan=z='1.08':x='iw/2-(iw/zoom/2)':y='max(0,ih-ih/zoom-on*1.5)':d={frames}:s={W}x{H}:fps={FPS}"
+    if mode == "drift":
+        return f"zoompan=z='1.04+0.0003*sin(on/10)':x='iw/2-(iw/zoom/2)+2*sin(on/15)':y='ih/2-(ih/zoom/2)+2*cos(on/15)':d={frames}:s={W}x{H}:fps={FPS}"
+    return f"zoompan=z='min(zoom+0.0009,1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps={FPS}"
+
+
 def render_clip(clip: dict, ep_dir: Path, audio_dir: Path, clips_dir: Path) -> Path:
     sid = clip["scene_id"]
     dur = clip["duration_sec"]
@@ -144,6 +203,9 @@ def render_clip(clip: dict, ep_dir: Path, audio_dir: Path, clips_dir: Path) -> P
     vo = audio_dir / f"vo_{sid:02d}_trim.wav"
     out = clips_dir / f"clip_{sid:02d}.mp4"
     cues = clip.get("sfx_cues", [])
+    srt = clips_dir / f"clip_{sid:02d}.srt"
+    mode = CAMERA_MODES.get(sid, "push")
+    zp = zoompan_expr(mode, frames)
 
     inputs = ["-i", str(image), "-i", str(vo)]
     for cue in cues:
@@ -151,7 +213,8 @@ def render_clip(clip: dict, ep_dir: Path, audio_dir: Path, clips_dir: Path) -> P
 
     filters = [
         f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-        f"zoompan=z='min(zoom+0.0009,1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps={FPS},"
+        f"{zp},"
+        f"subtitles={srt.relative_to(ROOT).as_posix()}:force_style='FontName=Arial,PrimaryColour=&H00FFFDF9,OutlineColour=&H001C1B18,BackColour=&H80000000,BorderStyle=1,Outline=3,Shadow=1,FontSize=26,MarginV=420,Alignment=2',"
         f"format=yuv420p[v]",
         "[1:a]aresample=48000,adelay=250|250,apad[vo]",
     ]
@@ -184,9 +247,11 @@ def render_clip(clip: dict, ep_dir: Path, audio_dir: Path, clips_dir: Path) -> P
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip-tts", action="store_true")
+    ap.add_argument("--episode", type=str, default=None)
+    ap.add_argument("--output", type=str, default="momo-sneeze-kite-final.mp4")
     args = ap.parse_args()
 
-    ep_dir = EP_DIR
+    ep_dir = Path(args.episode) if args.episode else EP_DIR
     audio_dir = ep_dir / "audio"
     clips_dir = ep_dir / "clips"
     for d in (audio_dir, clips_dir):
@@ -214,6 +279,10 @@ def main() -> int:
         d = probe_duration(vo)
         print(f"[3/5] VO clip {c['scene_id']:02d}: {d:.2f}s (fits 5s window: {'yes' if d <= 4.45 else 'NO'})")
 
+    # Generate word-level pop-caption SRT files from edge-tts timing.
+    generate_srt(ep_dir, audio_dir, clips)
+    print(f"[3b/5] Pop-caption SRT files generated for {len(clips)} clips")
+
     rendered = []
     for c in clips:
         out = render_clip(c, ep_dir, audio_dir, clips_dir)
@@ -225,7 +294,7 @@ def main() -> int:
     base = clips_dir / "base_concat.mp4"
     run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat_list), "-c", "copy", str(base)])
 
-    final = ep_dir / "momo-sneeze-kite-final.mp4"
+    final = ep_dir / args.output
     graph = (
         "[1:a]aloop=loop=-1:size=2e+09,volume=0.30[bg];"
         "[bg][0:a]sidechaincompress=threshold=0.08:ratio=6:attack=20:release=250:makeup=1[ducked];"

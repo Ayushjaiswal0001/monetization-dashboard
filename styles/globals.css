@@ -812,6 +812,34 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .drawer-clip-head { display: flex; justify-content: space-between; gap: .6rem; color: var(--accent-strong); font-size: .7rem; font-weight: 700; letter-spacing: .04em; }
 .drawer-clips p { margin: .25rem 0 0; color: var(--text-primary); font-size: .8rem; }
 
+/* Mobile jump link to the episode manifest card. */
+.studio-jump-link {
+  display: inline-block;
+  margin: .35rem 1rem .75rem;
+  padding: .45rem .85rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: .78rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.studio-jump-link:hover { color: var(--accent-strong); border-color: var(--accent); }
+@media (min-width: 900px) {
+  .studio-jump-link { display: none; }
+}
+
+/* Short status word next to each agent status dot. */
+.agent-status { display: inline-flex; align-items: center; gap: .35rem; }
+.agent-status-word {
+  margin-left: .45rem;
+  color: var(--text-muted);
+  font-size: .72rem;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
 /* Side rail widgets use the vertical flow layout. */
 .studio-col-side .quick-start, .studio-col-side .agentic-flow { margin-bottom: 0; }
 .studio-col-side .flow-steps { flex-direction: column; align-items: stretch; }

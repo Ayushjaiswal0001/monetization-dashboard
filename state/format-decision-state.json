@@ -8,10 +8,11 @@
   "momo_sneeze_kite": {
     "lastPostedIST": "2026-12-28",
     "channel": "natkhat-toons",
-    "decisionTimestamp": "2026-12-28T03:38:00.000Z",
-    "status": "blocked",
-    "failed": true,
-    "authStatus": "YouTube OAuth revoked",
-    "lastError": "YouTube upload blocked: OAuth refresh tokens return invalid_grant (expired or revoked). Re-authorize with scripts/youtube-oauth-bootstrap.mjs NATKHAAT_TOONS, update YOUTUBE_REFRESH_TOKEN_NATKHAAT_TOONS, then run workflow publish-youtube.yml (video is already in R2)."
+    "decisionTimestamp": "2026-12-27T23:31:35Z",
+    "status": "published",
+    "videoId": "ISR0WhkVCCM",
+    "postUrl": "https://www.youtube.com/watch?v=ISR0WhkVCCM",
+    "title": "Momo's Big Sneeze Kite",
+    "publishedAt": "2026-12-27T23:31:35Z"
   }
 }

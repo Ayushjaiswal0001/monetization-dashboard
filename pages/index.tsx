@@ -324,6 +324,8 @@ export default function Home({ manifest }: { manifest: EpisodeManifest | null })
         </div>
       </header>
 
+      <a href="#episode-manifest" className="studio-jump-link">Jump to episode manifest</a>
+
       <DashboardNav active="/" />
 
       <main className="studio-shell studio-main">
@@ -461,7 +463,10 @@ function AgentCard({ agent, getIcon }: {
           {getIcon(agent.channel, agent.platform)}
           <h3 className="agent-card-title">{agent.name}</h3>
         </div>
-        <span className={AGENT_STATUS_DOT[agent.status] || 'agent-dot is-idle'} title={agent.status} aria-label={`Status: ${agent.status}`} />
+        <span className="agent-status">
+          <span className={AGENT_STATUS_DOT[agent.status] || 'agent-dot is-idle'} title={agent.status} aria-label={`Status: ${agent.status}`} />
+          <span className="agent-status-word">{agent.status}</span>
+        </span>
       </div>
       <p className="agent-card-description">{agent.description || agent.channel}</p>
       <div className="agent-card-meta tnum">
