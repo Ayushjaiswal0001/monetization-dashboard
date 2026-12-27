@@ -1,0 +1,338 @@
+{
+  "episode": "momo-sneeze-kite",
+  "channel": "natkhat-toons",
+  "language": "english",
+  "title": "Momo's Big Sneeze Kite",
+  "description": "Momo's bright red kite will not fly on a still, quiet hilltop. One big sneeze lifts it for a single second, and little Tiku spots a red pepper pot in the picnic basket that can make the sneeze come back. A warm paper-puppet story about silly ideas and trying again. For ages 4 to 9.",
+  "hashtags": [
+    "#paperpuppets",
+    "#kidstories",
+    "#stopmotion",
+    "#cardstockdiorama",
+    "#shortstoryforkids",
+    "#natkhattoons"
+  ],
+  "cover_frame": "Scene 8: Momo hops on the muted hilltop with arms up, a bright red diamond paper kite climbing high above, Tiku looping along the kite string, soft morning paper shadows.",
+  "style_lock": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16.",
+  "negative_prompt": "text, letters, numbers, signage, labels, glossy 3D, plastic sheen, photorealism, anime faces, neon glow, horror, scary faces, open mouth lip-sync, extra limbs, extra characters, cluttered background, blurry frames",
+  "total_duration_sec": 50,
+  "word_count": 97,
+  "characters": [
+    {
+      "id": "CHAR_1",
+      "lock_tag": "round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile",
+      "move": "Waddling hop-run cycle, holds kite string, tugs string, sniffs, big sneeze snap with eyes shut, sits, grins.",
+      "reference_prompt": "Full-body front reference of Momo, a handmade layered cardstock cat puppet: round orange head with two pointed paper ears, big cream paper tummy, short stubby arms and legs fixed with brass brad pivot joints, bright orange body, closed smiling mouth, small rosy paper cheeks, standing on a plain warm grey backdrop, matte paper grain, scissor-cut edges, soft drop shadow.",
+      "reference_image": "refs/momo_ref.jpg"
+    },
+    {
+      "id": "CHAR_2",
+      "lock_tag": "tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile",
+      "move": "Hops, flutters folded wings, pecks and taps with beak, tilts head, tiny feather-ruffle sneeze.",
+      "reference_prompt": "Full-body front reference of Tiku, a tiny handmade layered cardstock bird puppet: round teal head, folded-paper wings and tail joined with small brass brad pivot joints, short orange paper beak, bright teal body, closed smiling mouth, standing on a plain warm grey backdrop, matte paper grain, scissor-cut edges, soft drop shadow.",
+      "reference_image": "refs/tiku_ref.jpg"
+    }
+  ],
+  "voice": {
+    "name": "en-US-JennyNeural",
+    "rate": "+2%",
+    "pitch": "+2Hz"
+  },
+  "clips": [
+    {
+      "scene_id": 1,
+      "duration_sec": 5,
+      "narration": "Momo's red kite wanted to fly. Momo wanted it more.",
+      "sfx": "Soft paper flutter, one gentle string tug, quiet breeze",
+      "music_cue": "Warm plucked strings, slow and hopeful",
+      "camera": "Medium-wide static vertical shot, very slow push-in",
+      "image_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. Medium-wide shot on a muted grey-green paper hilltop under soft morning light. round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile stands center holding the string of a bright red diamond paper kite that droops low on the grass. Left of frame: a honey-brown woven picnic basket with a small bright red pepper pot sitting on its lid. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile perches on the basket rim, head tilted. Blank paper clouds, empty sky.",
+      "motion_prompt": "The kite droops and flutters limply once. round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile tugs the string softly. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile hops once on the basket rim. Slow push-in, shadows stay steady.",
+      "end_frame_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile looks down at the bright red kite lying limp on the muted hill grass, string slack, tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile still on the picnic basket rim beside the small red pepper pot, same framing and morning light.",
+      "transition": "Hard cut on a soft page-turn whoosh",
+      "risk_fallback": "If the kite morphs, keep it one flat red diamond cutout lying low and cut motion to a single droop.",
+      "negative_override": "",
+      "negative_prompt": "text, letters, numbers, signage, labels, glossy 3D, plastic sheen, photorealism, anime faces, neon glow, horror, scary faces, open mouth lip-sync, extra limbs, extra characters, cluttered background, blurry frames",
+      "image": "images/clip_01.jpg",
+      "sfx_cues": [
+        {
+          "asset": "assets/sfx/pop.wav",
+          "at": 0.15,
+          "gain": 0.25
+        },
+        {
+          "asset": "assets/sfx/whoosh.wav",
+          "at": 2.6,
+          "gain": 0.18
+        }
+      ]
+    },
+    {
+      "scene_id": 2,
+      "duration_sec": 5,
+      "narration": "But the hilltop was still. Not one little breeze.",
+      "sfx": "Papery silence, tiny breath puff",
+      "music_cue": "Plucked strings thin out, one low curious note",
+      "camera": "Close-up on the kite, slight tilt up to Momo's face",
+      "image_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. Close-up at kite height: the bright red paper kite hangs nose-down from round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile's paw, its long red paper tail limp on the grass. round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile's face fills the upper frame, closed hopeful smile. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile sits out of focus on the basket rim behind. Muted grey sky, blank paper clouds.",
+      "motion_prompt": "The kite tail lifts a little, then flops back down. round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile puffs one small breath toward the kite; it does not move. Camera tilts slightly up to the face.",
+      "end_frame_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile holds the drooping bright red kite at chest height, tail flat on the grass, closed mouth pressed in hope, close-up framing, still grey sky.",
+      "transition": "Hard cut on a tiny blink click",
+      "risk_fallback": "If the tail morphs, hide the tail behind the kite and show only the flat kite and the face.",
+      "negative_override": "",
+      "negative_prompt": "text, letters, numbers, signage, labels, glossy 3D, plastic sheen, photorealism, anime faces, neon glow, horror, scary faces, open mouth lip-sync, extra limbs, extra characters, cluttered background, blurry frames",
+      "image": "images/clip_02.jpg",
+      "sfx_cues": [
+        {
+          "asset": "assets/sfx/click.wav",
+          "at": 0.2,
+          "gain": 0.22
+        }
+      ]
+    },
+    {
+      "scene_id": 3,
+      "duration_sec": 5,
+      "narration": "Then—achoo! The kite jumped! It flew for one whole second.",
+      "sfx": "Big paper-puppet sneeze, paper-leaf whoosh, tiny spring boing",
+      "music_cue": "Playful pizzicato pluck with a quick rising glissando",
+      "camera": "Medium shot, static, one small jump-cut on the sneeze",
+      "image_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. Medium shot: round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile with head snapped back, eyes squeezed shut and mouth closed in a big sneeze pose. A small cream paper puff and three bright leaf cutouts swirl up beside the nose, lifting the bright red kite to just above head height. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile on the basket rim, folded wings spread, startled. Muted sepia hilltop backdrop.",
+      "motion_prompt": "Two still beats, then sneeze snap: head flicks back, paper leaves swirl upward, the kite lifts on the puff and holds in the air. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile bounces once on the rim.",
+      "end_frame_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile blinks in surprise, string taut, the bright red kite floating just above head height, leaf cutouts drifting down, tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile wings half raised, medium shot.",
+      "transition": "Hard cut on a sneeze-pop",
+      "risk_fallback": "If the sneeze puff morphs, drop the swirl and show only head snap plus the kite lifting on a taut string.",
+      "negative_override": "",
+      "negative_prompt": "text, letters, numbers, signage, labels, glossy 3D, plastic sheen, photorealism, anime faces, neon glow, horror, scary faces, open mouth lip-sync, extra limbs, extra characters, cluttered background, blurry frames",
+      "image": "images/clip_03.jpg",
+      "sfx_cues": [
+        {
+          "asset": "assets/sfx/boing.wav",
+          "at": 0.35,
+          "gain": 0.4
+        },
+        {
+          "asset": "assets/sfx/whoosh.wav",
+          "at": 0.6,
+          "gain": 0.3
+        },
+        {
+          "asset": "assets/sfx/pop.wav",
+          "at": 2.2,
+          "gain": 0.25
+        }
+      ]
+    },
+    {
+      "scene_id": 4,
+      "duration_sec": 5,
+      "narration": "Momo ran fast. The kite still dragged on the grass.",
+      "sfx": "Quick paper footsteps, kite scraping grass, small flutter",
+      "music_cue": "Bouncy running rhythm on paper percussion",
+      "camera": "Wide side view, tracking right with Momo",
+      "image_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. Wide side view: round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile runs across the muted hilltop toward the right, string in paw, while the bright red kite drags low behind on the grass. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile flutters after. Long soft layer shadows stretch behind them. Blank clouds, empty sky.",
+      "motion_prompt": "Three jerky stop-motion run steps to the right. The kite drags and hops limp behind, then flops flat. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile flutters alongside. Camera tracks right and stops.",
+      "end_frame_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile leans forward out of breath, string loose, the bright red kite flat on the grass behind, tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile landing nearby, wide side view on the muted hilltop.",
+      "transition": "Whip-pan across the grass",
+      "risk_fallback": "If the run cycle morphs, keep {CHAR_1} in place and slide the hill backdrop left, kite dragging behind.",
+      "negative_override": "",
+      "negative_prompt": "text, letters, numbers, signage, labels, glossy 3D, plastic sheen, photorealism, anime faces, neon glow, horror, scary faces, open mouth lip-sync, extra limbs, extra characters, cluttered background, blurry frames",
+      "image": "images/clip_04.jpg",
+      "sfx_cues": [
+        {
+          "asset": "assets/sfx/whoosh.wav",
+          "at": 0.3,
+          "gain": 0.28
+        },
+        {
+          "asset": "assets/sfx/riser.wav",
+          "at": 3.4,
+          "gain": 0.18
+        }
+      ]
+    },
+    {
+      "scene_id": 5,
+      "duration_sec": 5,
+      "narration": "Momo tried to sneeze again. Nothing. Not even a tiny sniffle.",
+      "sfx": "Two tiny sniffs, small paper deflate sigh",
+      "music_cue": "Plucked strings slow to a low, waiting hum",
+      "camera": "Medium shot, slow zoom in on Momo",
+      "image_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. Medium shot: round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile sits slumped on the muted hill grass beside the picnic basket, the bright red kite folded flat on the lap, eyes crossed toward the nose in a sniff, mouth closed. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile perches on the basket handle, head tilted, watching.",
+      "motion_prompt": "round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile sniffs twice, tilts head left, tilts head right, then slumps with a small sigh. The kite stays flat. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile tilts head. Slow zoom in.",
+      "end_frame_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile rests chin on paw, slumped beside the basket, kite flat on the lap, tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile perched close on the handle, same framing and soft morning light.",
+      "transition": "Hard cut on a small sniff",
+      "risk_fallback": "If the lap and kite merge, show {CHAR_1} seated with the kite flat on the grass beside the paw instead.",
+      "negative_override": "",
+      "negative_prompt": "text, letters, numbers, signage, labels, glossy 3D, plastic sheen, photorealism, anime faces, neon glow, horror, scary faces, open mouth lip-sync, extra limbs, extra characters, cluttered background, blurry frames",
+      "image": "images/clip_05.jpg",
+      "sfx_cues": [
+        {
+          "asset": "assets/sfx/click.wav",
+          "at": 0.5,
+          "gain": 0.22
+        },
+        {
+          "asset": "assets/sfx/click.wav",
+          "at": 1.1,
+          "gain": 0.22
+        }
+      ]
+    },
+    {
+      "scene_id": 6,
+      "duration_sec": 5,
+      "narration": "Then Tiku saw the little red pepper pot on the picnic basket.",
+      "sfx": "Two light beak taps on glass, tiny wobble ring",
+      "music_cue": "One bright bell note, curious and light",
+      "camera": "Close-up on the basket lid, slow push-in",
+      "image_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. Close-up on the honey-brown woven paper picnic basket lid: tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile stands beside the small bright red pepper pot, one folded wing raised, orange beak pointing at the pot. Grass and muted sky behind, blank clouds.",
+      "motion_prompt": "tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile hops onto the lid and taps the red pepper pot twice with the beak. The pot rocks gently. Slow push-in, shadows steady.",
+      "end_frame_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile looks up off-frame with a bright idea, one wing on the red pepper pot as it settles, close-up on the basket lid, muted grassy backdrop.",
+      "transition": "Hard cut on a small bell ding",
+      "risk_fallback": "If two puppets and the pot crowd the frame, show only {CHAR_2} and the pot, basket lid filling the frame.",
+      "negative_override": "",
+      "negative_prompt": "text, letters, numbers, signage, labels, glossy 3D, plastic sheen, photorealism, anime faces, neon glow, horror, scary faces, open mouth lip-sync, extra limbs, extra characters, cluttered background, blurry frames",
+      "image": "images/clip_06.jpg",
+      "sfx_cues": [
+        {
+          "asset": "assets/sfx/ding.wav",
+          "at": 0.4,
+          "gain": 0.35
+        },
+        {
+          "asset": "assets/sfx/ding.wav",
+          "at": 1.6,
+          "gain": 0.3
+        }
+      ]
+    },
+    {
+      "scene_id": 7,
+      "duration_sec": 5,
+      "narration": "Momo shook the pepper. Sniff... sniff... AH-CHOO!",
+      "sfx": "Pepper pot rattle, two sniffs, huge sneeze, paper poof",
+      "music_cue": "Soft paper drumroll taps, then a bright cymbal shimmer",
+      "camera": "Medium shot, static, single snap cut on the sneeze",
+      "image_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. Medium shot: round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile holds the open bright red pepper pot in one paw, eyes half shut in a sniff, closed mouth. A small cloud of bright red paper-dot pepper puffs above the pot. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile watches from the grass, one folded wing over the face.",
+      "motion_prompt": "round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile tips the pot twice; pepper dots puff into a tiny paper swirl. Two sniffs, then a big sneeze snap: head flicks back, eyes shut, pepper dots burst outward. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile ducks behind a wing.",
+      "end_frame_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile mid-sneeze with head back and eyes squeezed shut, closed mouth, red paper-dot pepper dots scattered in the air, tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile peeking from behind a wing, medium shot on the muted hilltop.",
+      "transition": "Hard cut on the sneeze",
+      "risk_fallback": "If the pot and pepper dots blur together, keep the pot still in the paw and show pepper as three flat red dots only.",
+      "negative_override": "",
+      "negative_prompt": "text, letters, numbers, signage, labels, glossy 3D, plastic sheen, photorealism, anime faces, neon glow, horror, scary faces, open mouth lip-sync, extra limbs, extra characters, cluttered background, blurry frames",
+      "image": "images/clip_07.jpg",
+      "sfx_cues": [
+        {
+          "asset": "assets/sfx/boing.wav",
+          "at": 0.4,
+          "gain": 0.35
+        },
+        {
+          "asset": "assets/sfx/whoosh.wav",
+          "at": 0.7,
+          "gain": 0.3
+        },
+        {
+          "asset": "assets/sfx/pop.wav",
+          "at": 2.6,
+          "gain": 0.35
+        }
+      ]
+    },
+    {
+      "scene_id": 8,
+      "duration_sec": 5,
+      "narration": "Whoosh! The kite climbed high, and higher, and higher!",
+      "sfx": "Paper whoosh, string zip, two joyful hops",
+      "music_cue": "Full warm ukulele strum, bright and rising",
+      "camera": "Wide shot, tilt up to follow the kite",
+      "image_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. Wide vertical shot of the muted hilltop: the bright red diamond kite climbs near the top of the frame, string taut and zigzagging down to round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile, who hops on the grass with arms up and closed grin. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile loops along the string. Soft morning paper shadows, blank clouds.",
+      "motion_prompt": "round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile hops twice, string held tight. The kite slides upward in three jerky stop-motion steps. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile circles the string. Camera tilts up, then back to hold the whole scene.",
+      "end_frame_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. Wide vertical shot: bright red kite high near the top of frame, string taut, round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile on the hilltop with arms raised, tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile perched on the string mid-loop, blank clouds behind.",
+      "transition": "Tilt-up cut on a rising whoosh",
+      "risk_fallback": "If the string breaks or warps, draw it as one straight thin cream strip from paw to kite; keep the tilt short.",
+      "negative_override": "",
+      "negative_prompt": "text, letters, numbers, signage, labels, glossy 3D, plastic sheen, photorealism, anime faces, neon glow, horror, scary faces, open mouth lip-sync, extra limbs, extra characters, cluttered background, blurry frames",
+      "image": "images/clip_08.jpg",
+      "sfx_cues": [
+        {
+          "asset": "assets/sfx/whoosh.wav",
+          "at": 0.2,
+          "gain": 0.4
+        },
+        {
+          "asset": "assets/sfx/riser.wav",
+          "at": 1.6,
+          "gain": 0.25
+        },
+        {
+          "asset": "assets/sfx/ding.wav",
+          "at": 3.6,
+          "gain": 0.3
+        }
+      ]
+    },
+    {
+      "scene_id": 9,
+      "duration_sec": 5,
+      "narration": "But the pepper floated back down. Then Tiku sneezed too!",
+      "sfx": "Soft drifting paper specks, big sneeze, tiny high squeak sneeze",
+      "music_cue": "Warm ukulele with a tumbling, giggling run",
+      "camera": "Medium-wide shot, static",
+      "image_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. Medium-wide shot on the muted hilltop: the bright red kite dips and wobbles high above while a soft cloud of bright red paper-dot pepper drifts down over round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile and tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile. round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile inhales, eyes squeezing shut. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile sits nearby with ruffled folded wings and closed beak.",
+      "motion_prompt": "Pepper dots drift down in slow stop-motion. round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile inhales, then snaps into a sneeze with eyes shut. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile shakes, ruffles the wings and bounces in a tiny squeak sneeze. The kite wiggles above.",
+      "end_frame_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile and tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile sit together laughing with closed smiles, red pepper dots settling on the grass, the bright red kite steady high above, medium-wide shot.",
+      "transition": "Hard cut on the tiny sneeze",
+      "risk_fallback": "If both puppets and drift dots overcrowd the frame, keep {CHAR_1} sneezing with only {CHAR_2} sitting still beside.",
+      "negative_override": "",
+      "negative_prompt": "text, letters, numbers, signage, labels, glossy 3D, plastic sheen, photorealism, anime faces, neon glow, horror, scary faces, open mouth lip-sync, extra limbs, extra characters, cluttered background, blurry frames",
+      "image": "images/clip_09.jpg",
+      "sfx_cues": [
+        {
+          "asset": "assets/sfx/pop.wav",
+          "at": 0.6,
+          "gain": 0.28
+        },
+        {
+          "asset": "assets/sfx/boing.wav",
+          "at": 3.0,
+          "gain": 0.35
+        },
+        {
+          "asset": "assets/sfx/ding.wav",
+          "at": 3.7,
+          "gain": 0.25
+        }
+      ]
+    },
+    {
+      "scene_id": 10,
+      "duration_sec": 5,
+      "narration": "One sneeze, one happy kite. Time for round two!",
+      "sfx": "Soft descending paper glide, one string tug, light giggle",
+      "music_cue": "Warm plucked strings return to the opening phrase",
+      "camera": "Wide shot easing back to the Scene 1 frame, then holds still",
+      "image_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. Wide shot on the muted grey-green paper hilltop under soft morning light. The bright red diamond kite glides down toward the grass, round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile holds the string with a wide closed grin, tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile hops back onto the honey-brown picnic basket rim beside the small bright red pepper pot. Blank paper clouds, empty sky.",
+      "motion_prompt": "The kite glides down and settles drooping on the grass. round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile tugs the string once, grins, and rolls one shoulder. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile hops onto the basket rim. Camera eases back to the Scene 1 framing and holds.",
+      "end_frame_prompt": "Layered cardstock diorama stop-motion: matte paper grain, scissor-cut edges, soft layer shadows, brass pivot joints, muted backdrops, closed mouths, 9:16. Medium-wide shot on a muted grey-green paper hilltop under soft morning light. round orange paper-cat puppet, big cream tummy, stubby limbs, brass brad joints, bright orange body, closed smile stands center holding the string of a bright red diamond paper kite that droops low on the grass. Left of frame: a honey-brown woven picnic basket with a small bright red pepper pot sitting on its lid. tiny teal paper-bird puppet, round head, folded-paper wings, brass brad joints, bright teal body, closed smile perches on the basket rim, head tilted. Blank paper clouds, empty sky.",
+      "transition": "Matches the Scene 1 frame for a seamless loop",
+      "risk_fallback": "If the kite and basket drift, hold the camera fully static and let only the kite settle down onto the grass.",
+      "negative_override": "",
+      "negative_prompt": "text, letters, numbers, signage, labels, glossy 3D, plastic sheen, photorealism, anime faces, neon glow, horror, scary faces, open mouth lip-sync, extra limbs, extra characters, cluttered background, blurry frames",
+      "image": "images/clip_10.jpg",
+      "sfx_cues": [
+        {
+          "asset": "assets/sfx/ding.wav",
+          "at": 0.4,
+          "gain": 0.3
+        },
+        {
+          "asset": "assets/sfx/pop.wav",
+          "at": 2.2,
+          "gain": 0.22
+        }
+      ]
+    }
+  ]
+}
