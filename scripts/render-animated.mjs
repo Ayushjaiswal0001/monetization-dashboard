@@ -617,7 +617,13 @@ function buildSceneSpecsFromMaster(master, channelKey, format) {
       visualCues: rawScene.visualCues,
       sfxCue: rawScene.sfxCue,
       narrationSegments: rawScene.narrationSegments,
+      style: master.style || null,
+      styleReason: master.styleReason || '',
+      characters: master.characters || [],
     };
+    // pass style up to the top-level spec too
+    scene.style = master.style || null;
+    scene.characters = master.characters || [];
     const segments = Array.isArray(rawScene.narrationSegments) ? rawScene.narrationSegments : [];
     const narrationText = segments.map((s) => s && s.text ? s.text : '').join(' ').trim() || scene.title;
     const captions = segments.length
@@ -636,6 +642,9 @@ function buildSceneSpecsFromMaster(master, channelKey, format) {
       scene,
       sceneIndex: index,
       sfxCue: rawScene.sfxCue,
+      style: master.style || null,
+      styleReason: master.styleReason || '',
+      characters: master.characters || [],
     };
   });
 }
@@ -691,8 +700,11 @@ function buildSceneSpecs(channelKey, format, targetDuration) {
 // ---------------------------------------------------------------------------
 
 function writeSceneJob(jobDir, spec) {
-  const templatePath = path.join(TEMPLATES, CHANNELS[spec.channel].template);
-  if (!fs.existsSync(templatePath)) throw new Error(`Missing template: ${templatePath}`);
+  const templateType = String(spec.scene.templateType || 'hook').toLowerCase();
+  const isLong = spec.format === 'long';
+  const effectiveTemplate = isLong ? 'papercut_long.html' : CHANNELS[spec.channel].template;
+  const templatePath = path.join(TEMPLATES, effectiveTemplate);
+  if (!fs.existsSync(templatePath)) throw new Error(`Missing template: ${templatePath} (requested format=${spec.format}, channel=${spec.channel})`);
   const html = fs.readFileSync(templatePath, 'utf8');
   const data = JSON.stringify(spec).replace(/</g, '\\u003c');
   const filled = html
