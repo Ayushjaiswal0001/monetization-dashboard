@@ -65,6 +65,7 @@ interface ChannelHealthRow {
   id: string;
   label: string;
   handle: string;
+  state: 'ok' | 'failed' | 'not_wired' | 'no_data';
   lastPostDate: string;
   lastPostUrl: string | null;
   nextScheduled: string;
@@ -73,6 +74,13 @@ interface ChannelHealthRow {
   lastError: string;
   source: string;
 }
+
+const HEALTH_STATE_STYLE: Record<string, { label: string; className: string }> = {
+  ok: { label: 'OK', className: 'border-emerald-300 bg-emerald-50 text-emerald-700' },
+  failed: { label: 'FAILED', className: 'border-red-300 bg-red-50 text-red-700' },
+  not_wired: { label: 'NOT WIRED', className: 'border-amber-300 bg-amber-50 text-amber-800' },
+  no_data: { label: 'NO DATA', className: 'border-slate-300 bg-slate-50 text-slate-600' }
+};
 
 export function ChannelHealthStrip() {
   const [rows, setRows] = useState<ChannelHealthRow[]>([]);
@@ -115,7 +123,12 @@ export function ChannelHealthStrip() {
           <div key={row?.id || `skeleton-${index}`} className="bg-white dark:bg-slate-800 p-3 text-[11px] leading-5">
             {row ? (
               <>
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{row.label}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{row.label}</p>
+                  <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide ${(HEALTH_STATE_STYLE[row.state] || HEALTH_STATE_STYLE.no_data).className}`}>
+                    {(HEALTH_STATE_STYLE[row.state] || HEALTH_STATE_STYLE.no_data).label}
+                  </span>
+                </div>
                 <p className="text-slate-500 dark:text-slate-400 mb-1">{row.handle}</p>
                 <p className="text-slate-600 dark:text-slate-300">
                   <span className="text-slate-500">Last post:</span>{' '}
@@ -126,7 +139,7 @@ export function ChannelHealthStrip() {
                 <p className="text-slate-600 dark:text-slate-300"><span className="text-slate-500">Next scheduled:</span> {row.nextScheduled}</p>
                 <p className="text-slate-600 dark:text-slate-300"><span className="text-slate-500">Auth:</span> {row.authStatus}</p>
                 <p className="text-slate-600 dark:text-slate-300"><span className="text-slate-500">Pending drafts:</span> {row.pendingDrafts}</p>
-                <p className={row.lastError === '—' ? 'text-slate-400 truncate' : 'text-red-600 dark:text-red-400'} title={row.lastError}>
+                <p className={row.lastError === '—' ? 'text-slate-400' : 'text-red-600 dark:text-red-400'}>
                   <span className="text-slate-500">Last error:</span> {row.lastError}
                 </p>
               </>

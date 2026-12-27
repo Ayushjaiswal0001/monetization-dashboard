@@ -4,13 +4,23 @@ import path from 'path';
 
 /**
  * Compact 4-channel health strip data.
- * Every channel is resolved independently: one failing source never blanks the strip.
+ *
+ * Reads ONLY sources inside Ayushjaiswal0001/monetization-dashboard
+ * (state/ and queue/ folders). It never calls another GitHub repository.
+ * Each row states clearly what is wired and what is not:
+ *   ok        - live post log found
+ *   failed    - a run recorded a failure (see lastError)
+ *   not_wired - no render/publish pipeline for this channel in this repo
+ *   no_data   - pipeline exists but no post log is recorded
  */
+
+export type ChannelHealthState = 'ok' | 'failed' | 'not_wired' | 'no_data';
 
 export interface ChannelHealthRow {
   id: string;
   label: string;
   handle: string;
+  state: ChannelHealthState;
   lastPostDate: string;
   lastPostUrl: string | null;
   nextScheduled: string;
@@ -19,19 +29,6 @@ export interface ChannelHealthRow {
   lastError: string;
   source: string;
 }
-
-interface DailyByteClip {
-  timestamp?: string;
-  date?: string;
-  reel_permalink?: string;
-  submitted?: boolean;
-  campaign_title?: string;
-}
-
-const DAILYBYTE_STATE_URL =
-  'https://raw.githubusercontent.com/vaishnavisinha400-tech/dailybyte-clipper/main/data/state.json';
-const DAILYBYTE_RUNS_URL =
-  'https://api.github.com/repos/vaishnavisinha400-tech/dailybyte-clipper/actions/workflows/clip_and_post.yml/runs?per_page=1';
 
 const NONE = '—';
 
@@ -51,9 +48,7 @@ function nextFromCron(expr: string, now = new Date()): Date | null {
   for (let dayOffset = 0; dayOffset <= 1; dayOffset += 1) {
     for (const hour of hours) {
       const candidate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + dayOffset, hour, minute, 0));
-      if (candidate.getTime() > now.getTime() && (!best || candidate.getTime() < best.getTime())) {
-        best = candidate;
-      }
+      if (candidate.getTime() > now.getTime() && (!best || candidate.getTime() < best.getTime())) best = candidate;
     }
   }
   return best;
@@ -70,13 +65,13 @@ function fmtNext(crons: string[]): string {
 
 function readJson<T>(relative: string): T | null {
   try {
-    const file = path.join(process.cwd(), relative);
-    return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
+    return JSON.parse(fs.readFileSync(path.join(process.cwd(), relative), 'utf8')) as T;
   } catch {
     return null;
   }
 }
 
+/** Count video drafts in a local queue folder. Returns null when the folder does not exist. */
 function countDrafts(dir: string): number | null {
   try {
     const full = path.join(process.cwd(), dir);
@@ -87,80 +82,45 @@ function countDrafts(dir: string): number | null {
   }
 }
 
-async function githubFetch(url: string, token?: string): Promise<Response> {
-  const headers: Record<string, string> = {
-    Accept: 'application/vnd.github+json',
-    'User-Agent': 'monetization-dashboard-channel-health',
-  };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  return fetch(url, { headers, cache: 'no-store' as never });
+function draftsLabel(dir: string, emptySuffix: string): string {
+  const count = countDrafts(dir);
+  if (count === null) return '0 (no queue folder)';
+  return count === 0 ? `0${emptySuffix ? ` ${emptySuffix}` : ''}` : `${count} draft${count === 1 ? '' : 's'} in ${dir}`;
 }
 
-async function dailyByteChannel(): Promise<ChannelHealthRow> {
-  const base: ChannelHealthRow = {
-    id: 'dailybyte-clipnest',
+/**
+ * ClipNest (@thedailybyte__). Its post log lives outside this repo; this
+ * dashboard is not allowed to read that repository, so the row says so.
+ */
+function clipnestChannel(): ChannelHealthRow {
+  const drafts = countDrafts('queue/clipnest');
+  return {
+    id: 'clipnest',
     label: 'ClipNest · @thedailybyte__',
     handle: '@thedailybyte__',
-    lastPostDate: NONE,
+    state: 'not_wired',
+    lastPostDate: 'no_data',
     lastPostUrl: null,
-    nextScheduled: fmtNext(['30 8 * * *', '30 17 * * *']),
-    authStatus: 'Unknown',
-    pendingDrafts: NONE,
-    lastError: NONE,
-    source: 'github:dailybyte-clipper',
+    nextScheduled: 'not wired',
+    authStatus: 'not_wired',
+    pendingDrafts: drafts === null ? NONE : String(drafts),
+    lastError: 'No post log inside monetization-dashboard; ClipNest publishing is not wired here',
+    source: 'monetization-dashboard only',
   };
-
-  const token = process.env.GITHUB_TOKEN;
-  try {
-    const stateRes = await githubFetch(DAILYBYTE_STATE_URL, token);
-    if (!stateRes.ok) throw new Error(`state HTTP ${stateRes.status}`);
-    const state = (await stateRes.json()) as { posted_clips?: DailyByteClip[] };
-    const clips = Array.isArray(state.posted_clips) ? state.posted_clips : [];
-    const latest = clips[clips.length - 1];
-    if (latest) {
-      const when = latest.timestamp || latest.date;
-      base.lastPostDate = when ? fmtUtc(new Date(when)) : NONE;
-      base.lastPostUrl = latest.reel_permalink || null;
-      base.pendingDrafts = '0';
-      if (latest.submitted === false) {
-        base.lastError = 'Content Rewards submit failed (login redirect / API 404)';
-      }
-      base.authStatus = base.lastError === NONE ? 'OK · Reel verified' : 'IG OK · CR session expired';
-    } else {
-      base.lastError = 'No posted clips in data/state.json';
-    }
-
-    try {
-      const runsRes = await githubFetch(DAILYBYTE_RUNS_URL, token);
-      if (runsRes.ok) {
-        const runs = (await runsRes.json()) as {
-          workflow_runs?: Array<{ id: number; status: string; conclusion: string | null }>;
-        };
-        const run = runs.workflow_runs?.[0];
-        if (run && run.status === 'completed' && run.conclusion && run.conclusion !== 'success') {
-          base.lastError = `Workflow run #${run.id} ${run.conclusion}`;
-        }
-      }
-    } catch {
-      // Workflow status is optional; keep the state-derived health.
-    }
-  } catch (error) {
-    base.authStatus = 'State unavailable';
-    base.lastError = error instanceof Error ? error.message : 'GitHub fetch failed';
-  }
-  return base;
 }
 
+/** Natkhat Toons (YouTube). Driven by scripts/format-decision-engine.mjs. */
 function natkhatToonsChannel(): ChannelHealthRow {
   const row: ChannelHealthRow = {
     id: 'natkhat-toons',
     label: 'Natkhat Toons',
     handle: 'YouTube · @NatkhatToons-n5',
+    state: 'no_data',
     lastPostDate: NONE,
     lastPostUrl: null,
     nextScheduled: fmtNext(['30 5 * * *', '30 17 * * *', '0 23 * * *']),
-    authStatus: 'Unknown',
-    pendingDrafts: NONE,
+    authStatus: 'Not configured',
+    pendingDrafts: draftsLabel('queue/natkhat-toons', 'drafts'),
     lastError: NONE,
     source: 'state/format-decision-state.json',
   };
@@ -169,81 +129,88 @@ function natkhatToonsChannel(): ChannelHealthRow {
       'state/format-decision-state.json'
     );
     const entries = decision ? Object.values(decision) : [];
-    const mine = entries.filter((e) => e && e.channel === 'natkhat-toons');
+    const mine = entries.filter((entry) => entry && entry.channel === 'natkhat-toons');
     const latest = mine[mine.length - 1];
-    if (latest) {
-      row.lastPostDate = latest.lastPostedIST || NONE;
-      if (latest.failed) {
-        row.authStatus = 'Needs check';
-        row.lastError = `Format-decision run failed (${latest.decisionTimestamp || 'unknown time'})`;
-      } else {
-        row.authStatus = 'OK';
-      }
+    if (!latest) return row;
+    row.lastPostDate = latest.lastPostedIST || NONE;
+    if (latest.failed) {
+      row.state = 'failed';
+      row.authStatus = 'Publish route not configured';
+      row.lastError = `Publish trigger got no confirmation ID: /api/instagram-publish returned HTTP 503 (publishing not configured). Recorded ${latest.decisionTimestamp || 'unknown time'}`;
+    } else {
+      row.state = 'ok';
+      row.authStatus = 'OK';
     }
-    const drafts = countDrafts('queue/natkhat-toons');
-    row.pendingDrafts = drafts === null ? NONE : String(drafts);
   } catch (error) {
+    row.state = 'no_data';
     row.lastError = error instanceof Error ? error.message : 'State read failed';
   }
   return row;
 }
 
 function hindiStoriesChannel(): ChannelHealthRow {
-  const hasYtKey = Boolean(process.env.YOUTUBE_API_KEY || process.env.GOOGLE_API_KEY);
+  const hasDraftsDir = countDrafts('queue/hindi-stories') !== null;
   return {
     id: 'hindi-stories',
     label: 'Hindi Stories',
     handle: 'YouTube · Hindi story channel',
-    lastPostDate: NONE,
+    state: 'not_wired',
+    lastPostDate: 'no_data',
     lastPostUrl: null,
-    nextScheduled: 'Not scheduled',
-    authStatus: hasYtKey ? 'API key set · no poster wired' : 'Not configured',
-    pendingDrafts: countDrafts('queue/hindi-stories') === null ? NONE : String(countDrafts('queue/hindi-stories')),
-    lastError: 'No publishing automation wired for this channel',
-    source: 'no state file',
+    nextScheduled: 'not wired',
+    authStatus: 'not_wired',
+    pendingDrafts: draftsLabel('queue/hindi-stories', 'drafts'),
+    lastError: hasDraftsDir
+      ? 'Drafts exist, but no render or publish pipeline is wired for this channel'
+      : 'No render or publish pipeline and no queue folder for this channel',
+    source: hasDraftsDir ? 'queue/hindi-stories' : 'queue/hindi-stories (missing)',
   };
 }
 
-function backupChannel(): ChannelHealthRow {
-  const hasIg = Boolean(process.env.INSTAGRAM_ACCESS_TOKEN || process.env.IG_ACCESS_TOKEN);
-  const drafts = countDrafts('queue/clipnest');
+function clipnest7876Channel(): ChannelHealthRow {
   return {
-    id: 'backup-clipnest7876',
-    label: 'Backup · ClipNest7876',
+    id: 'clipnest-7876',
+    label: 'ClipNest 7876',
     handle: 'Instagram · @clipnest7876',
-    lastPostDate: NONE,
+    state: 'not_wired',
+    lastPostDate: 'no_data',
     lastPostUrl: null,
-    nextScheduled: 'Not scheduled',
-    authStatus: hasIg ? 'IG token present' : 'Not configured',
-    pendingDrafts: drafts === null ? NONE : String(drafts),
-    lastError: 'No per-channel post log; cron-publish has no confirmed posts',
-    source: 'queue/state.json',
+    nextScheduled: 'not wired',
+    authStatus: 'not_wired',
+    pendingDrafts: draftsLabel('queue/clipnest', 'drafts'),
+    lastError: 'No confirmed posts recorded; cron-publish has no post log for @clipnest7876 in this repo',
+    source: 'queue/clipnest',
   };
 }
 
 export default async function handler(_req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store');
-  const settled = await Promise.allSettled([
-    dailyByteChannel(),
-    Promise.resolve(natkhatToonsChannel()),
-    Promise.resolve(hindiStoriesChannel()),
-    Promise.resolve(backupChannel()),
-  ]);
-  const channels: ChannelHealthRow[] = settled.map((result, index) => {
-    if (result.status === 'fulfilled') return result.value;
-    const fallbackLabels = ['ClipNest · @thedailybyte__', 'Natkhat Toons', 'Hindi Stories', 'Backup · ClipNest7876'];
-    return {
-      id: `channel-${index + 1}`,
-      label: fallbackLabels[index],
-      handle: '',
-      lastPostDate: NONE,
-      lastPostUrl: null,
-      nextScheduled: NONE,
-      authStatus: 'Unavailable',
-      pendingDrafts: NONE,
-      lastError: 'Health check failed',
-      source: 'error',
-    };
+  const runners: Array<() => ChannelHealthRow> = [
+    clipnestChannel,
+    natkhatToonsChannel,
+    hindiStoriesChannel,
+    clipnest7876Channel,
+  ];
+  const fallbackLabels = ['ClipNest · @thedailybyte__', 'Natkhat Toons', 'Hindi Stories', 'ClipNest 7876'];
+  const fallbackIds = ['clipnest', 'natkhat-toons', 'hindi-stories', 'clipnest-7876'];
+  const channels: ChannelHealthRow[] = runners.map((run, index) => {
+    try {
+      return run();
+    } catch {
+      return {
+        id: fallbackIds[index],
+        label: fallbackLabels[index],
+        handle: '',
+        state: 'no_data',
+        lastPostDate: 'no_data',
+        lastPostUrl: null,
+        nextScheduled: NONE,
+        authStatus: NONE,
+        pendingDrafts: NONE,
+        lastError: 'Health check failed for this row',
+        source: 'error',
+      };
+    }
   });
   res.status(200).json({ updatedAt: new Date().toISOString(), channels });
 }
