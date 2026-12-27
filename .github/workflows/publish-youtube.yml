@@ -1,0 +1,113 @@
+name: Publish YouTube Video
+
+# Manual upload of a rendered episode to a YouTube channel via scripts/youtube-upload.mjs.
+# The video is read from Cloudflare R2 through a short-lived presigned URL made
+# inside this job from the R2_* secrets (the URL is never printed).
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'natkhat-toons | nexusnode | academic-biohacker'
+        required: true
+        default: 'natkhat-toons'
+      expected_channel_id:
+        description: YouTube channel ID (UC...)
+        required: true
+        default: 'UC4OCY0qDwQqFnSCZw12sKxA'
+      video_key:
+        description: R2 object key of the video
+        required: true
+        default: 'natkhat-toons/momo-sneeze-kite/momo-sneeze-kite-final.mp4'
+      title:
+        description: Video title
+        required: true
+        default: "Momo's Big Sneeze Kite"
+      description:
+        description: Video description
+        required: true
+        default: "Momo's bright red kite will not fly on a still, quiet hilltop. One big sneeze lifts it for a single second, and little Tiku spots a red pepper pot in the picnic basket that can make the sneeze come back. A warm paper-puppet story about silly ideas and trying again. For ages 4 to 9."
+      privacy_status:
+        description: private | unlisted | public
+        required: true
+        default: 'public'
+      category_id:
+        description: YouTube category ID (22 = People & Blogs)
+        required: true
+        default: '22'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-youtube-${{ inputs.channel }}
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build presigned R2 URL
+        id: presign
+        run: |
+          python3 -m pip install --quiet boto3
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import os, boto3
+          key = os.environ["VIDEO_KEY"]
+          s3 = boto3.client(
+              "s3",
+              endpoint_url=f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
+              aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
+              aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
+              region_name="auto",
+          )
+          url = s3.generate_presigned_url(
+              "get_object",
+              Params={"Bucket": os.environ["R2_BUCKET_NAME"], "Key": key},
+              ExpiresIn=3600,
+          )
+          print("VIDEO_URL=" + url)
+          PY
+        env:
+          VIDEO_KEY: ${{ inputs.video_key }}
+
+      - name: Resolve refresh token for the selected channel
+        run: |
+          case "${{ inputs.channel }}" in
+            natkhat-toons) TOKEN="${{ secrets.YOUTUBE_REFRESH_TOKEN_NATKHAAT_TOONS }}" ;;
+            nexusnode) TOKEN="${{ secrets.YOUTUBE_REFRESH_TOKEN_NEXUSNODE }}" ;;
+            academic-biohacker) TOKEN="${{ secrets.YOUTUBE_REFRESH_TOKEN_ACADEMIC_BIOHACKER }}" ;;
+            *) echo "Unknown channel"; exit 1 ;;
+          esac
+          if [ -z "$TOKEN" ]; then
+            # Fall back to the primary token for this channel, e.g. natkhat-toons.
+            TOKEN="${{ secrets.YOUTUBE_REFRESH_TOKEN }}"
+          fi
+          if [ -z "$TOKEN" ]; then echo "No refresh token secret for this channel"; exit 1; fi
+          echo "::add-mask::$TOKEN"
+          echo "YOUTUBE_REFRESH_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+
+      - name: Upload to YouTube
+        env:
+          VIDEO_TITLE: ${{ inputs.title }}
+          VIDEO_DESCRIPTION: ${{ inputs.description }}
+          PRIVACY_STATUS: ${{ inputs.privacy_status }}
+          CATEGORY_ID: ${{ inputs.category_id }}
+          EXPECTED_CHANNEL_ID: ${{ inputs.expected_channel_id }}
+        run: node scripts/youtube-upload.mjs

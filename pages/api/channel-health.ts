@@ -37,6 +37,10 @@ interface DecisionEntry {
   channel?: string;
   failed?: boolean;
   decisionTimestamp?: string;
+  status?: string;
+  videoId?: string;
+  postUrl?: string;
+  title?: string;
 }
 
 interface HealthSnapshot {
@@ -147,13 +151,19 @@ function natkhatToonsChannel(snapshot: HealthSnapshot): ChannelHealthRow {
     return row;
   }
   row.lastPostDate = latest.lastPostedIST || NONE;
+  const postUrl = latest.postUrl || (latest.videoId ? `https://www.youtube.com/watch?v=${latest.videoId}` : null);
   if (latest.failed) {
     row.state = 'failed';
     row.authStatus = 'Publish route not configured';
     row.lastError = `Publish trigger got no confirmation ID: /api/instagram-publish returned HTTP 503 (publishing not configured). Recorded ${latest.decisionTimestamp || 'unknown time'}`;
-  } else {
+  } else if (postUrl) {
     row.state = 'ok';
     row.authStatus = 'OK';
+    row.lastPostUrl = postUrl;
+    row.lastError = NONE;
+  } else {
+    row.state = 'no_data';
+    row.lastError = 'Latest natkhat-toons record has no confirmed post URL';
   }
   return row;
 }

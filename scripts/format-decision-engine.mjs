@@ -31,6 +31,16 @@ const FORMATS_PATH = join(CONFIG_DIR, 'formats.json');
 // India Standard Time (Asia/Kolkata) offset: UTC+5:30
 const IST_OFFSET_HOURS = 5.5;
 
+// Live dashboard base URL. The old -rho deployment is retired (returns 503).
+const DEFAULT_API_BASE_URL = 'https://monetization-dashboard-z6ac.vercel.app';
+
+// Channel -> publishing platform. The engine's own downstream trigger can only
+// publish Instagram Reels (/api/instagram-publish). YouTube channels are
+// published with scripts/youtube-upload.mjs (GitHub workflow publish-youtube.yml),
+// so the engine never sends them to the Instagram endpoint.
+const INSTAGRAM_CHANNELS = new Set(['clipnest']);
+const YOUTUBE_CHANNELS = new Set(['natkhat-toons', 'hindi-stories', 'nexusnode', 'academic-biohacker']);
+
 // --- CLI Argument Parsing ---
 function parseArgs(argv) {
   const result = {
@@ -485,22 +495,38 @@ function detectStatus(views, shares, saves, baseline) {
  * @param {string} apiBaseUrl - Base URL for the API
  * @returns {{success: boolean, confirmationId: string | null, error: string | null}}
  */
-async function triggerPublishWorkflow(channel, formatId, videoUrl, apiBaseUrl) {
+async function triggerPublishWorkflow(channel, formatId, videoUrl, apiBaseUrl, caption) {
   try {
+    if (!INSTAGRAM_CHANNELS.has(channel)) {
+      return {
+        success: false,
+        confirmationId: null,
+        error: `Channel ${channel} is not an Instagram channel; this endpoint is Instagram-only`
+      };
+    }
+    // /api/instagram-publish needs INSTAGRAM_PUBLISH_API_KEY (Bearer) and a caption.
+    const publishKey = process.env.INSTAGRAM_PUBLISH_API_KEY;
+    if (!publishKey) {
+      return {
+        success: false,
+        confirmationId: null,
+        error: 'INSTAGRAM_PUBLISH_API_KEY is not set; cannot authenticate to /api/instagram-publish'
+      };
+    }
+
     // Construct the payload for the publish workflow
     const payload = JSON.stringify({
-      channel,
-      formatId,
       videoUrl,
-      timestamp: new Date().toISOString()
+      caption: caption || `New reel: ${formatId}`,
+      shareToFeed: true
     });
 
     // Attempt to trigger the downstream workflow
-    const response = await fetch(`${apiBaseUrl}/api/instagram-publish`, {
+    const response = await fetch(`${apiBaseUrl.replace(/\/+$/, '')}/api/instagram-publish`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(process.env.CRON_SECRET ? { Authorization: `Bearer ${process.env.CRON_SECRET}` } : {}),
+        Authorization: `Bearer ${publishKey}`,
       },
       body: payload
     });
@@ -633,6 +659,14 @@ async function main() {
 
   console.log('🔍 channelFormats keys:', Object.keys(channelFormats).join(', '));
 
+  // YouTube channels are published by scripts/youtube-upload.mjs (workflow
+  // publish-youtube.yml). Do not send them to the Instagram-only endpoint and
+  // do not record a failed Instagram run in the shared state file.
+  if (!INSTAGRAM_CHANNELS.has(channel) && YOUTUBE_CHANNELS.has(channel)) {
+    console.log(`\nSKIP: ${channel} is a YouTube channel. Publish it with scripts/youtube-upload.mjs (workflow publish-youtube.yml). This engine only triggers /api/instagram-publish for Instagram channels.`);
+    process.exit(0);
+  }
+
   // Apply cooldown and streak lock rules (aligned with decide-next-video.mjs logic)
   applyCooldownRule(channelStats, channelFormats, channel);
   applyStreakLock(channelStats, channelFormats, channel);
@@ -696,8 +730,8 @@ async function main() {
   let publishResult = { success: false, confirmationId: null, error: null };
 
   if (!dryRun || force) {
-    // Get API base URL from environment
-    const apiBaseUrl = process.env.API_BASE_URL || 'https://monetization-dashboard-rho.vercel.app';
+    // Get API base URL from environment (fall back to the live dashboard)
+    const apiBaseUrl = process.env.API_BASE_URL || DEFAULT_API_BASE_URL;
 
     // For dry runs with force, or actual execution, trigger the workflow
     if (dryRun && !force) {
@@ -717,7 +751,8 @@ async function main() {
         ? fData.placeholderVideoUrl
         : `https://example.com/videos/${channel}-${formatId}-${Date.now()}.mp4`;
 
-      publishResult = await triggerPublishWorkflow(channel, formatId, videoUrl, apiBaseUrl);
+      const caption = (fData && (fData.caption || fData.description)) || `New reel: ${formatId}`;
+      publishResult = await triggerPublishWorkflow(channel, formatId, videoUrl, apiBaseUrl, caption);
 
       // LOUD FAILURE: Fail non-zero if no confirmation ID
       if (!publishResult.success || !publishResult.confirmationId) {

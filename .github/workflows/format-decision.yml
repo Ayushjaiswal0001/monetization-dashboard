@@ -13,9 +13,9 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Channel to process (natkhat-toons | clipnest)
+        description: Channel to process (clipnest = Instagram; YouTube channels such as natkhat-toons are skipped and use publish-youtube.yml)
         required: true
-        default: natkhat-toons
+        default: clipnest
       format_id:
         description: Specific format ID to force (optional)
         required: false
@@ -45,6 +45,7 @@ jobs:
       # Core environment variables
       API_BASE_URL: ${{ secrets.API_BASE_URL }}
       ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+      INSTAGRAM_PUBLISH_API_KEY: ${{ secrets.INSTAGRAM_PUBLISH_API_KEY }}
       # R2/Metrics environment (optional - for post-publish status)
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -85,7 +86,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          CHANNEL="${NODE_CHANNEL:-natkhat-toons}"
+          CHANNEL="${NODE_CHANNEL:-clipnest}"
           DRY_RUN="${NODE_DRY_RUN:-false}"
           FORCE="${NODE_FORCE:-false}"
 
@@ -144,7 +145,7 @@ jobs:
           # Send webhook/Telegram/email alert (secret-gated)
           if [ -n "${{ secrets.ALERT_WEBHOOK_URL }}" ]; then
             curl -X POST -H "Content-Type: application/json" \
-              -d "{\"channel\":\"#alerts\",\"text\":\"🚨 *Format Decision Engine Failure*\\nChannel: *${{ inputs.channel }*}\\nIST Date: *${{ format('YYYY-MM-DD', now, 'Asia/Kolkata') }*}\\nReason: Publish failed - no confirmation ID. Manual review required.\"}" \
+              -d "{\"channel\":\"#alerts\",\"text\":\"🚨 *Format Decision Engine Failure*\\nChannel: *${{ inputs.channel || 'clipnest' }}*\\nReason: Publish failed - no confirmation ID. Manual review required.\"}" \
               ${{ secrets.ALERT_WEBHOOK_URL }}
             echo "📡 Alert webhook notification sent"
           else
