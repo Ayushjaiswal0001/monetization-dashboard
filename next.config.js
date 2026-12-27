@@ -42,6 +42,43 @@ function buildChannelHealthSnapshot() {
   }
 }
 
+// Build-time snapshot of the Natkhat Toons episode manifest for the read-only
+// manifest inspector on the dashboard home page. Read-only, no state changes.
+function buildManifestSnapshot() {
+  const file = path.join(__dirname, 'queue', 'natkhat-toons', 'momo-sneeze-kite', 'resolved-manifest.json');
+  const manifestPath = 'queue/natkhat-toons/momo-sneeze-kite/resolved-manifest.json';
+  try {
+    const m = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const clips = Array.isArray(m.clips) ? m.clips : [];
+    const characters = Array.isArray(m.characters) ? m.characters : [];
+    return {
+      available: true,
+      manifestPath,
+      episode: m.episode || 'momo-sneeze-kite',
+      title: m.title || '',
+      channel: m.channel || 'natkhat-toons',
+      language: m.language || '',
+      clipCount: clips.length,
+      totalDurationSec: Number(m.total_duration_sec) || 0,
+      wordCount: Number(m.word_count) || 0,
+      voice: m.voice || null,
+      characters: characters.map((c) => ({
+        id: String(c.id || ''),
+        move: String(c.move || ''),
+      })),
+      clips: clips.map((c) => ({
+        sceneId: Number(c.scene_id) || 0,
+        durationSec: Number(c.duration_sec) || 0,
+        narration: String(c.narration || ''),
+      })),
+      // Render target from scripts/build_momo_episode.py (loudnorm I=-14, 48 kHz stereo AAC 192k).
+      renderSpec: { loudnessLufs: -14, truePeakDb: -1.5, sampleRate: 48000, channels: 2, codec: 'AAC', bitrateKbps: 192 },
+    };
+  } catch (error) {
+    return { available: false, manifestPath, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 const nextConfig = {
   reactStrictMode: true,
   swcMinify: true,
@@ -65,6 +102,7 @@ const nextConfig = {
   // Local channel-health snapshot, computed at build time and read by /api/channel-health.
   env: {
     CHANNEL_HEALTH_SNAPSHOT: JSON.stringify(buildChannelHealthSnapshot()),
+    MOMO_MANIFEST_SNAPSHOT: JSON.stringify(buildManifestSnapshot()),
   },
   // Optimize images
   images: {

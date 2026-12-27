@@ -1,6 +1,15 @@
 import { useState, useEffect } from 'react';
-import Link from 'next/link';
-import { AgenticFlow, ChannelHealthStrip, DashboardNav, HarmonicWave, QuickStart } from '../components/dashboard-ui';
+import type { GetStaticProps } from 'next';
+import {
+  ChannelHealthStrip,
+  DashboardNav,
+  EpisodeManifestCard,
+  HarmonicWave,
+  QuickStart,
+  AgenticFlow,
+  type ChannelHealthRow,
+  type EpisodeManifest
+} from '../components/dashboard-ui';
 import {
   Activity,
   Users,
@@ -14,26 +23,6 @@ import {
   CheckCircle,
   Filter
 } from 'lucide-react';
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-  Legend,
-  LineChart,
-  Line,
-  PieChart,
-  Pie,
-  Cell,
-  AreaChart,
-  Area,
-  RadialBarChart,
-  RadialBar,
-  Legend as ChartLegend
-} from 'recharts';
 
 interface Agent {
   id: string;
@@ -103,14 +92,14 @@ interface SwarmState {
   metrics: Metrics;
 }
 
-const STATUS_COLORS = {
-  online: 'bg-emerald-500',
-  running: 'bg-emerald-500',
-  working: 'bg-amber-500',
-  idle: 'bg-stone-500',
-  stopped: 'bg-gray-500',
-  paused: 'bg-amber-600',
-  offline: 'bg-slate-400'
+const AGENT_STATUS_DOT: Record<string, string> = {
+  online: 'agent-dot is-online',
+  running: 'agent-dot is-online',
+  working: 'agent-dot is-working',
+  idle: 'agent-dot is-idle',
+  stopped: 'agent-dot is-offline',
+  paused: 'agent-dot is-working',
+  offline: 'agent-dot is-offline'
 };
 
 const EMPTY_SWARM_STATE: SwarmState = {
@@ -127,13 +116,15 @@ const EMPTY_SWARM_STATE: SwarmState = {
   }
 };
 
-export default function Home() {
+export default function Home({ manifest }: { manifest: EpisodeManifest | null }) {
   const [swarmState, setSwarmState] = useState<SwarmState>(EMPTY_SWARM_STATE);
   const [loading, setLoading] = useState(true);
+  const [swarmError, setSwarmError] = useState<string | null>(null);
   const [selectedPlatform, setSelectedPlatform] = useState<'all' | 'youtube' | 'instagram' | 'cross'>('all');
-  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [autoRefresh] = useState(true);
   const [wsConnected, setWsConnected] = useState(false);
   const [wsError, setWsError] = useState(false);
+  const [healthRows, setHealthRows] = useState<ChannelHealthRow[]>([]);
 
   useEffect(() => {
     let mounted = true;
@@ -141,14 +132,19 @@ export default function Home() {
     const fetchSwarmState = async () => {
       try {
         const response = await fetch('/api/swarm');
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
         if (mounted) {
-          setSwarmState(data);
+          setSwarmState({ ...EMPTY_SWARM_STATE, ...data, metrics: { ...EMPTY_SWARM_STATE.metrics, ...(data.metrics || {}) } });
+          setSwarmError(null);
           setLoading(false);
         }
       } catch (error) {
         console.error('Failed to fetch swarm state:', error);
-        if (mounted) setLoading(false);
+        if (mounted) {
+          setSwarmError(error instanceof Error ? error.message : 'Request failed');
+          setLoading(false);
+        }
       }
     };
 
@@ -269,269 +265,242 @@ export default function Home() {
     const interval = setInterval(() => {
       fetch('/api/swarm')
         .then(res => res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`)))
-        .then(data => setSwarmState(data))
+        .then(data => {
+          setSwarmState({ ...EMPTY_SWARM_STATE, ...data, metrics: { ...EMPTY_SWARM_STATE.metrics, ...(data.metrics || {}) } });
+          setSwarmError(null);
+        })
         .catch(err => console.error('Polling error:', err));
     }, 60000);
 
     return () => clearInterval(interval);
   }, [autoRefresh]);
 
+  const agents = Array.isArray(swarmState.agents) ? swarmState.agents : [];
+  const channels = Array.isArray(swarmState.channels) ? swarmState.channels : [];
   const filteredAgents = selectedPlatform === 'all'
-    ? swarmState.agents
-    : swarmState.agents.filter(a => a.platform === selectedPlatform || a.channel === 'both');
+    ? agents
+    : agents.filter(a => a.platform === selectedPlatform || a.channel === 'both');
+  const activeAgents = agents.filter(agent => ['online', 'running', 'working'].includes(agent.status)).length;
+  const natkhatRow = healthRows.find(row => row.id === 'natkhat-toons') || null;
 
   const getAgentIcon = (channel: string, platform: string) => {
-    if (platform === 'youtube' || channel === 'NatkhatToons-n5' || channel === 'academicbiohacker' || channel === 'nexusnode012') return <Youtube className="w-5 h-5 text-red-500" />;
-    if (platform === 'instagram' || channel === 'clipnest7876') return <Instagram className="w-5 h-5 text-pink-500" />;
-    if (platform === 'cross' || channel === 'both') return <Video className="w-5 h-5 text-blue-500" />;
-    return <Brain className="w-5 h-5" />;
+    if (platform === 'youtube' || channel === 'NatkhatToons-n5' || channel === 'academicbiohacker' || channel === 'nexusnode012') return <Youtube className="agent-icon is-youtube" aria-hidden="true" />;
+    if (platform === 'instagram' || channel === 'clipnest7876') return <Instagram className="agent-icon is-instagram" aria-hidden="true" />;
+    if (platform === 'cross' || channel === 'both') return <Video className="agent-icon is-cross" aria-hidden="true" />;
+    return <Brain className="agent-icon" aria-hidden="true" />;
   };
-
-  const getStatusColor = (status: string) => STATUS_COLORS[status as keyof typeof STATUS_COLORS] || 'bg-amber-500';
 
   const platformLabels = {
-    all: 'All Platforms',
+    all: 'All platforms',
     youtube: 'YouTube',
     instagram: 'Instagram',
-    cross: 'Cross-Platform'
+    cross: 'Cross-platform'
   };
 
+  const runtimeLine = swarmState.metrics.cpuUsage == null || swarmState.metrics.memoryUsage == null
+    ? 'No agent runtime is connected. Runtime metrics stay empty until one reports.'
+    : `CPU ${Math.round(swarmState.metrics.cpuUsage * 100)}% · Memory ${Math.round(swarmState.metrics.memoryUsage * 100)}%`;
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
-      {/* Header */}
-      <header className="dashboard-header">
-        <div className="max-w-7xl mx-auto px-4 py-4 dashboard-header-inner">
+    <div className="studio">
+      <header className="studio-header">
+        <div className="studio-shell">
           <HarmonicWave />
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            <Brain className="w-8 h-8 text-amber-600 dark:text-amber-400" />
-            The Swarm Dashboard
-          </h1>
-          <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">
-            Public YouTube channel statistics and configured automation agents
-          </p>
-          <div className="flex items-center gap-3 mt-2 text-xs">
-            <div className="flex items-center gap-1">
-              <span className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-green-500' : wsError ? 'bg-red-500' : 'bg-yellow-500'}`}></span>
-              <span className="text-slate-500">
+          <div className="studio-masthead">
+            <div className="studio-heading">
+              <p className="studio-eyebrow">Multi-channel studio console</p>
+              <h1>Studio Desk</h1>
+              <p className="studio-sub">Channel health, automation agents and the current episode queue in one calm view.</p>
+            </div>
+            <div className="studio-status" aria-label="Connection status">
+              <span className="studio-status-pill">
+                <span className={`agent-dot ${wsConnected ? 'is-online' : wsError ? 'is-failed' : 'is-working'}`} aria-hidden="true" />
                 {wsConnected ? 'Live (WebSocket)' : wsError ? 'WebSocket unavailable · polling' : 'Polling every 60s'}
               </span>
+              <span className="studio-status-meta tnum">{activeAgents} agents active</span>
+              <span className="studio-status-meta">{loading ? 'Loading…' : swarmError ? 'Swarm API unavailable' : 'Ready'}</span>
             </div>
-            <span className="text-slate-400">•</span>
-            <span className="text-slate-500">{swarmState.agents.filter(agent => ['online', 'running', 'working'].includes(agent.status)).length} agents connected</span>
-            <span className="text-slate-400">•</span>
-            <span className="text-slate-500">{loading ? 'Loading...' : 'Ready'}</span>
           </div>
         </div>
       </header>
 
-      {/* Page Navigation */}
-        <DashboardNav active="/" />
+      <DashboardNav active="/" />
 
-        {/* Metrics Overview */}
-        <div className="max-w-7xl mx-auto px-4 py-6 dashboard-content">
-          <ChannelHealthStrip />
-          <QuickStart />
-          <AgenticFlow />
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-          <MetricCard
-            title="Total Tasks"
-            value={swarmState.metrics.totalTasks?.toString() ?? 'Unavailable'}
-            icon={<Activity className="w-5 h-5" />}
-            color="blue"
-          />
-          <MetricCard
-            title="Success Rate"
-            value={swarmState.metrics.successRate == null ? 'Unavailable' : `${Math.round(swarmState.metrics.successRate * 100)}%`}
-            icon={<CheckCircle className="w-5 h-5" />}
-            color="green"
-          />
-          <MetricCard
-            title="Avg Response"
-            value={swarmState.metrics.avgResponseTime == null ? 'Unavailable' : `${swarmState.metrics.avgResponseTime}ms`}
-            icon={<Clock className="w-5 h-5" />}
-            color="purple"
-          />
-          <MetricCard
-            title="HNSW Latency"
-            value={swarmState.metrics.hnswSearchLatency == null ? 'Unavailable' : `${swarmState.metrics.hnswSearchLatency}ms`}
-            icon={<BarChart3 className="w-5 h-5" />}
-            color="indigo"
-          />
-        </div>
+      <main className="studio-shell studio-main">
+        <ChannelHealthStrip onRowsChange={setHealthRows} />
 
-        {/* Resource Usage */}
-        <div className="mb-6 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-          {swarmState.metrics.cpuUsage == null || swarmState.metrics.memoryUsage == null
-            ? 'Live agent runtime metrics are unavailable because no agent runtime is connected.'
-            : `CPU ${Math.round(swarmState.metrics.cpuUsage * 100)}% · Memory ${Math.round(swarmState.metrics.memoryUsage * 100)}%`}
-        </div>
+        <div className="studio-bento">
+          <div className="studio-col-main">
+            <section className="studio-card" aria-label="Runtime metrics">
+              <div className="studio-card-head">
+                <h2><Activity size={16} aria-hidden="true" /> Runtime at a glance</h2>
+                <span className="studio-card-note">Latest snapshot from /api/swarm</span>
+              </div>
+              <div className="studio-metrics">
+                <MetricTile
+                  title="Total tasks"
+                  value={swarmState.metrics.totalTasks?.toString() ?? '—'}
+                  note={swarmState.metrics.totalTasks == null ? 'No runtime data' : `${swarmState.metrics.completedTasks ?? 0} completed`}
+                  icon={<Activity size={16} />}
+                />
+                <MetricTile
+                  title="Success rate"
+                  value={swarmState.metrics.successRate == null ? '—' : `${Math.round(swarmState.metrics.successRate * 100)}%`}
+                  note={swarmState.metrics.successRate == null ? 'No runtime data' : 'Completed tasks'}
+                  icon={<CheckCircle size={16} />}
+                />
+                <MetricTile
+                  title="Avg response"
+                  value={swarmState.metrics.avgResponseTime == null ? '—' : `${swarmState.metrics.avgResponseTime} ms`}
+                  note={swarmState.metrics.avgResponseTime == null ? 'No runtime data' : 'Per task'}
+                  icon={<Clock size={16} />}
+                />
+                <MetricTile
+                  title="Search latency"
+                  value={swarmState.metrics.hnswSearchLatency == null ? '—' : `${swarmState.metrics.hnswSearchLatency} ms`}
+                  note={swarmState.metrics.hnswSearchLatency == null ? 'No runtime data' : 'HNSW index'}
+                  icon={<BarChart3 size={16} />}
+                />
+              </div>
+              <p className="studio-footline">{runtimeLine}</p>
+            </section>
 
-        {/* Platform Filter */}
-        <div className="flex flex-wrap items-center gap-2 mb-4">
-          <Filter className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-          <span className="text-sm text-slate-600 dark:text-slate-400">Filter:</span>
-          {Object.entries(platformLabels).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={selectedPlatform === key}
-              onClick={() => setSelectedPlatform(key as any)}
-              className={`px-3 py-1 text-xs rounded-full transition-colors ${
-                selectedPlatform === key
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+            <section className="studio-card" aria-label="Active agents">
+              <div className="studio-card-head">
+                <h2><Users size={16} aria-hidden="true" /> Active agents <span className="count-chip tnum">{filteredAgents.length}</span></h2>
+                <div className="studio-filter" role="group" aria-label="Filter agents by platform">
+                  <Filter size={14} aria-hidden="true" />
+                  {Object.entries(platformLabels).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={selectedPlatform === key}
+                      onClick={() => setSelectedPlatform(key as typeof selectedPlatform)}
+                      className="studio-filter-pill"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {swarmError && (
+                <p className="studio-inline-error" role="alert">Could not load agents from /api/swarm ({swarmError}).</p>
+              )}
+              {filteredAgents.length ? (
+                <div className="agent-grid">
+                  {filteredAgents.map(agent => (
+                    <AgentCard key={agent.id} agent={agent} getIcon={getAgentIcon} />
+                  ))}
+                </div>
+              ) : (
+                <p className="studio-empty">
+                  {loading ? 'Loading agents…' : swarmError ? 'Agent list is unavailable right now.' : 'No agents reported for this filter yet.'}
+                </p>
+              )}
+            </section>
 
-        {/* Agents Grid */}
-        <div className="mb-6">
-          <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100 mb-4 flex items-center gap-2">
-            <Users className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-            Active Agents ({filteredAgents.length})
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredAgents.map(agent => (
-              <AgentCard key={agent.id} agent={agent} getIcon={getAgentIcon} getStatusColor={getStatusColor} />
-            ))}
+            <section className="studio-card" aria-label="Content channels">
+              <div className="studio-card-head">
+                <h2><TrendingUp size={16} aria-hidden="true" /> Content channels <span className="count-chip tnum">{channels.length}</span></h2>
+                <span className="studio-card-note">Public channel statistics</span>
+              </div>
+              {channels.length ? (
+                <div className="channel-grid">
+                  {channels.map(channel => (
+                    <ChannelCard key={channel.id} channel={channel} />
+                  ))}
+                </div>
+              ) : (
+                <p className="studio-empty">
+                  {loading ? 'Loading channels…' : swarmError ? 'Channel stats are unavailable right now.' : 'No channel statistics are reported yet.'}
+                </p>
+              )}
+            </section>
           </div>
-        </div>
 
-        {/* Channels Grid */}
-        <div className="mb-6">
-          <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100 mb-4 flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-            Content Channels
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {swarmState.channels.map(channel => (
-              <ChannelCard key={channel.id} channel={channel} />
-            ))}
-          </div>
+          <aside className="studio-col-side" aria-label="Workspace panels">
+            <EpisodeManifestCard manifest={manifest} healthRow={natkhatRow} />
+            <AgenticFlow />
+            <QuickStart />
+          </aside>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
 
-function MetricCard({ title, value, icon, color }: { title: string; value: string; icon: React.ReactNode; color: string }) {
-  const colors = {
-    blue: 'text-blue-600 dark:text-blue-400',
-    green: 'text-green-600 dark:text-green-400',
-    purple: 'text-purple-600 dark:text-purple-400',
-    indigo: 'text-indigo-600 dark:text-indigo-400',
-  };
+export const getStaticProps: GetStaticProps<{ manifest: EpisodeManifest | null }> = async () => {
+  let manifest: EpisodeManifest | null = null;
+  try {
+    manifest = JSON.parse(process.env.MOMO_MANIFEST_SNAPSHOT || 'null') as EpisodeManifest | null;
+  } catch {
+    manifest = null;
+  }
+  return { props: { manifest } };
+};
 
+function MetricTile({ title, value, note, icon }: { title: string; value: string; note: string; icon: React.ReactNode }) {
   return (
-    <div className="metric-card">
-      <div className={`metric-icon ${colors[color as keyof typeof colors]}`}>
-        {icon}
-      </div>
-      <div className="metric-content">
-        <p className="metric-label">{title}</p>
-        <p className="metric-value">{value === 'NaN%' ? '—' : value}</p>
-        <p className="metric-context">{value === 'Unavailable' ? 'Waiting for runtime data' : 'Latest available snapshot'}</p>
-      </div>
+    <div className="metric-tile">
+      <span className="metric-tile-icon" aria-hidden="true">{icon}</span>
+      <p className="metric-tile-label">{title}</p>
+      <p className="metric-tile-value tnum">{value}</p>
+      <p className="metric-tile-note">{note}</p>
     </div>
   );
 }
 
-function ResourceCard({ title, value, max, color }: { title: string; value: number; max: number; color: string }) {
-  const colors = {
-    orange: 'bg-orange-500',
-    cyan: 'bg-cyan-500',
-  };
-
-  const percentage = Math.min((value / max) * 100, 100);
-
-  return (
-    <div className="bg-white dark:bg-slate-800 rounded-lg p-4 border border-slate-200 dark:border-slate-700 shadow-sm">
-      <div className="flex items-center gap-3 mb-2">
-        <div className={`p-2 rounded-full ${colors[color as keyof typeof colors]}`}>
-          <BarChart3 className="w-5 h-5 text-white" />
-        </div>
-        <p className="text-sm text-slate-600 dark:text-slate-400">{title}</p>
-      </div>
-      <div className="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-        <div
-          className={`h-full ${colors[color as keyof typeof colors]} transition-all duration-300`}
-          style={{ width: `${percentage}%` }}
-        />
-      </div>
-      <p className="text-right text-sm text-slate-500 dark:text-slate-400 mt-1">{Math.round(percentage)}%</p>
-    </div>
-  );
-}
-
-function AgentCard({ agent, getIcon, getStatusColor }: {
+function AgentCard({ agent, getIcon }: {
   agent: Agent;
   getIcon: (channel: string, platform: string) => React.ReactNode;
-  getStatusColor: (status: string) => string;
 }) {
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-lg p-4 border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md transition-shadow">
-      <div className="flex items-start justify-between gap-3 mb-3 min-w-0">
-        <div className="flex items-start gap-2 min-w-0">
+    <article className="agent-card">
+      <div className="agent-card-head">
+        <div className="agent-card-id">
           {getIcon(agent.channel, agent.platform)}
           <h3 className="agent-card-title">{agent.name}</h3>
         </div>
-        <span className={`w-2 h-2 mt-2 shrink-0 rounded-full ${getStatusColor(agent.status)}`} aria-label={agent.status} />
+        <span className={AGENT_STATUS_DOT[agent.status] || 'agent-dot is-idle'} title={agent.status} aria-label={`Status: ${agent.status}`} />
       </div>
-      <div className="agent-card-description">{agent.description || agent.channel}</div>
-      <div className="agent-card-meta">
+      <p className="agent-card-description">{agent.description || agent.channel}</p>
+      <div className="agent-card-meta tnum">
         <span>Tasks: {Number.isFinite(agent.tasks) ? agent.tasks : '—'}</span>
         <span>Success: {Number.isFinite(agent.successRate) ? `${Math.round(agent.successRate * 100)}%` : '—'}</span>
       </div>
-    </div>
+    </article>
   );
 }
 
 function ChannelCard({ channel }: { channel: Channel }) {
-  const platformColors = {
-    youtube: 'text-red-500',
-    instagram: 'text-pink-500',
-    tiktok: 'text-black',
-    bilibili: 'text-blue-600',
-  };
-
-  const iconColors = {
-    youtube: 'bg-red-500',
-    instagram: 'bg-pink-500',
-    tiktok: 'bg-black',
-    bilibili: 'bg-blue-600',
-  };
-
+  const isYouTube = channel.platform === 'youtube';
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-lg p-4 border border-slate-200 dark:border-slate-700 shadow-sm">
-      <div className="flex items-center gap-3 mb-3">
-        <div className={`p-2 rounded-full ${iconColors[channel.platform as keyof typeof iconColors]}`}>
-          {channel.platform === 'youtube' && <Youtube className="w-5 h-5 text-white" />}
-          {channel.platform === 'instagram' && <Instagram className="w-5 h-5 text-white" />}
-          {channel.platform === 'tiktok' && <Video className="w-5 h-5 text-white" />}
-          {channel.platform === 'bilibili' && <Video className="w-5 h-5 text-white" />}
-        </div>
-        <div>
-          <h3 className="font-medium text-slate-900 dark:text-slate-100">{channel.name}</h3>
-          <p className="text-sm text-slate-500 dark:text-slate-400 capitalize">{channel.platform} · {channel.dataSource !== 'unavailable' ? 'live public stats' : 'stats unavailable'}</p>
+    <article className="channel-card">
+      <div className="channel-card-head">
+        <span className={`channel-platform ${isYouTube ? 'is-youtube' : 'is-instagram'}`} aria-hidden="true">
+          {isYouTube ? <Youtube size={15} /> : <Instagram size={15} />}
+        </span>
+        <div className="channel-card-id">
+          <h3>{channel.name}</h3>
+          <p>{isYouTube ? 'YouTube' : channel.platform} · {channel.dataSource !== 'unavailable' ? 'live public stats' : 'stats unavailable'}</p>
         </div>
       </div>
-      <div className={`grid ${channel.platform === 'youtube' ? 'grid-cols-3' : 'grid-cols-2'} gap-4 text-center`}>
+      <div className={`channel-stats ${isYouTube ? 'cols-3' : 'cols-2'}`}>
         <div>
-          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{channel.followers?.toLocaleString() ?? '—'}</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">{channel.platform === 'youtube' ? 'Subscribers' : 'Followers'}</p>
+          <p className="channel-stat-value tnum">{channel.followers?.toLocaleString() ?? '—'}</p>
+          <p className="channel-stat-label">{isYouTube ? 'Subscribers' : 'Followers'}</p>
         </div>
         <div>
-          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{channel.platform === 'youtube' ? channel.views?.toLocaleString() ?? '—' : channel.mediaCount?.toLocaleString() ?? '—'}</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">{channel.platform === 'youtube' ? 'Lifetime views' : 'Media'}</p>
+          <p className="channel-stat-value tnum">{isYouTube ? (channel.views?.toLocaleString() ?? '—') : (channel.mediaCount?.toLocaleString() ?? '—')}</p>
+          <p className="channel-stat-label">{isYouTube ? 'Lifetime views' : 'Media'}</p>
         </div>
-        {channel.platform === 'youtube' && <div>
-          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{channel.videoCount?.toLocaleString() ?? '—'}</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Videos</p>
-        </div>}
+        {isYouTube && (
+          <div>
+            <p className="channel-stat-value tnum">{channel.videoCount?.toLocaleString() ?? '—'}</p>
+            <p className="channel-stat-label">Videos</p>
+          </div>
+        )}
       </div>
-    </div>
+    </article>
   );
 }
