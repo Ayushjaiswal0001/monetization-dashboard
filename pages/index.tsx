@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { AgenticFlow, DashboardNav, HarmonicWave, QuickStart } from '../components/dashboard-ui';
+import { AgenticFlow, ChannelHealthStrip, DashboardNav, HarmonicWave, QuickStart } from '../components/dashboard-ui';
 import {
   Activity,
   Users,
@@ -329,6 +329,7 @@ export default function Home() {
 
         {/* Metrics Overview */}
         <div className="max-w-7xl mx-auto px-4 py-6 dashboard-content">
+          <ChannelHealthStrip />
           <QuickStart />
           <AgenticFlow />
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
