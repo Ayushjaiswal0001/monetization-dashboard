@@ -1,0 +1,117 @@
+name: R2 Upload (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_url:
+        description: Staging URL to download the video from
+        required: true
+        type: string
+      video_key:
+        description: R2 object key (finals/<slug>/<file>.mp4)
+        required: true
+        type: string
+      sha256:
+        description: Expected SHA-256 of the downloaded file
+        required: true
+        type: string
+      overwrite:
+        description: Overwrite the object if it already exists
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r2-upload-${{ inputs.video_key }}
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SOURCE_URL: ${{ inputs.source_url }}
+      VIDEO_KEY: ${{ inputs.video_key }}
+      EXPECTED_SHA256: ${{ inputs.sha256 }}
+      OVERWRITE: ${{ inputs.overwrite }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME || 'dailybyte-video-storage' }}
+      R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL || secrets.R2_PUBLIC_BASE_URL || 'https://pub-8921c1c4625f4dc882eeef12b2fff2cf.r2.dev' }}
+    steps:
+      - name: Validate, download, verify, and upload to R2
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$VIDEO_KEY" =~ ^finals/[a-z0-9-]+/[a-z0-9._-]+\.mp4$ ]]; then
+            echo "::error::video_key must match ^finals/[a-z0-9-]+/[a-z0-9._-]+\\.mp4$"
+            exit 1
+          fi
+          if [[ ! "$EXPECTED_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "::error::sha256 must be 64 hexadecimal characters"
+            exit 1
+          fi
+          for name in SOURCE_URL R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_NAME R2_PUBLIC_BASE_URL; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing required value: $name"
+              exit 1
+            fi
+          done
+          curl --fail --location --retry 3 --retry-delay 5 --output video.mp4 "$SOURCE_URL"
+          echo "${EXPECTED_SHA256,,}  video.mp4" | sha256sum --check --strict -
+          pip install --quiet boto3
+          python3 - <<'PY'
+          import os
+          import sys
+
+          import boto3
+          from botocore.exceptions import ClientError
+
+          key = os.environ["VIDEO_KEY"]
+          bucket = os.environ["R2_BUCKET_NAME"]
+          overwrite = os.environ["OVERWRITE"].lower() == "true"
+          s3 = boto3.client(
+              "s3",
+              endpoint_url=f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
+              aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
+              aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
+              region_name="auto",
+          )
+          try:
+              s3.head_object(Bucket=bucket, Key=key)
+          except ClientError as exc:
+              code = str(exc.response.get("Error", {}).get("Code", ""))
+              if code not in ("404", "NoSuchKey", "NotFound"):
+                  raise
+          else:
+              if not overwrite:
+                  sys.exit(f"Refusing to overwrite existing object: {key}")
+          s3.upload_file("video.mp4", bucket, key, ExtraArgs={"ContentType": "video/mp4"})
+          head = s3.head_object(Bucket=bucket, Key=key)
+          size = head["ContentLength"]
+          url = os.environ["R2_PUBLIC_BASE_URL"].rstrip("/") + "/" + key
+          print(f"Uploaded {key} ({size} bytes) to {url}")
+          with open(os.environ["GITHUB_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("### R2 upload\n\n")
+              summary.write(f"- Key: `{key}`\n")
+              summary.write(f"- URL: {url}\n")
+              summary.write(f"- Bytes: {size}\n")
+          with open("public_url.txt", "w", encoding="utf-8") as handle:
+              handle.write(url)
+          PY
+          PUBLIC_URL="$(cat public_url.txt)"
+          for attempt in $(seq 1 30); do
+            code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --head "$PUBLIC_URL" || true)"
+            if [ "$code" = "200" ]; then
+              echo "Public HEAD returned 200: $PUBLIC_URL"
+              exit 0
+            fi
+            echo "Public HEAD attempt $attempt returned ${code:-no response}; retrying in 5s..."
+            sleep 5
+          done
+          echo "::error::Public URL did not return HTTP 200: $PUBLIC_URL"
+          exit 1
