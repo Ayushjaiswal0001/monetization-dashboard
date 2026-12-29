@@ -95,7 +95,7 @@ jobs:
           size = head["ContentLength"]
           url = os.environ["R2_PUBLIC_BASE_URL"].rstrip("/") + "/" + key
           print(f"Uploaded {key} ({size} bytes) to {url}")
-          with open(os.environ["GITHUB_SUMMARY"], "a", encoding="utf-8") as summary:
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               summary.write("### R2 upload\n\n")
               summary.write(f"- Key: `{key}`\n")
               summary.write(f"- URL: {url}\n")
