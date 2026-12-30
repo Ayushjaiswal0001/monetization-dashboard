@@ -1,14 +1,16 @@
-# shorts-v2 render deps — unified English (Kokoro) + Hindi (Voxi) env.
+# shorts-v2 render deps — Hindi (Voxi/Natkhat) env ONLY.
+# English (Biohacker/Nexus) uses requirements-en.txt: kokoro-onnx==0.7.0
+# requires numpy>=2.0.2 while Voxi's spacy==3.7.5/thinc caps numpy<2, so the
+# two stacks cannot share one environment (CI run 52837727557).
 # Python 3.11 in CI (Voxi pinned/tested on 3.11; also runs on 3.12 locally).
 # Install with CPU torch index:
 #   pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
-# --- shared / English ---
-kokoro-onnx==0.7.0
+# --- shared render deps ---
 Pillow==13.0.0
 soundfile==0.14.0
 # --- Voxi Lite Hindi (from model requirements.txt, minus kokoro EN voices,
 #     fastapi/uvicorn server and test deps; numpy/onnxruntime pinned to the
-#     versions Voxi was tested with — kokoro-onnx works with these) ---
+#     versions Voxi was tested with) ---
 torch==2.15.0+cpu
 transformers==5.22.2
 safetensors==0.8.0

@@ -6,7 +6,11 @@ pre-upload report. Approved proof Shorts: 2026-12-30 (Biohacker / Nexus / Natkha
 
 ## Run
 ```bash
-pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt  # Python 3.11; + system: ffmpeg, fonts-dejavu-core, fonts-noto-core
+# English scenes (Biohacker/Nexus) — Kokoro env:
+pip install -r requirements-en.txt
+# Hindi scenes (Natkhat) — Voxi env (separate venv: numpy<2 vs kokoro numpy>=2):
+pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+# Python 3.11; + system: ffmpeg, fonts-dejavu-core, fonts-noto-core
 python3 make_short.py scenes/biohacker.json
 # exit 0 = guard CLEAR + QC pass | exit 2 = guard BLOCKED (no render) | exit 3 = QC fail
 ```

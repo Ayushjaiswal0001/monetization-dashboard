@@ -1,0 +1,14 @@
+# shorts-v2 render deps — English (Kokoro: Biohacker/Nexus) env ONLY.
+# Hindi (Voxi/Natkhat) uses requirements.txt: kokoro-onnx==0.7.0 requires
+# numpy>=2.0.2 while Voxi's spacy==3.7.5/thinc caps numpy<2, so the two
+# stacks cannot share one environment (CI run 52837727557).
+# Python 3.11 in CI. Plain install, no torch index needed:
+#   pip install -r requirements-en.txt
+# Engine imports (engine.py/qc.py/styles): numpy, soundfile, PIL,
+# kokoro_onnx (lazy, English scenes only) — nothing else third-party.
+kokoro-onnx==0.7.0
+numpy==2.2.6
+Pillow==13.0.0
+soundfile==0.14.0
+huggingface_hub>=0.24
+# System deps (not pip): ffmpeg, fonts-dejavu-core, fonts-noto-core
