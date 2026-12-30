@@ -1,0 +1,123 @@
+{
+ "slug": "natkhat-short-ek-roti",
+ "channel": "natkhat-toons",
+ "style": "natkhat",
+ "title": "एक रोटी, दो भूख | Hindi Kahani",
+ "title_format": "hindi-object-pair",
+ "voice": {
+  "engine": "voxi-hindi",
+  "casting": {
+   "ramu": "arjun",
+   "customer": "varun",
+   "wife": "payal",
+   "sita": "payal"
+  }
+ },
+ "bgm": [
+  [
+   196.0,
+   0.45
+  ],
+  [
+   261.63,
+   0.3
+  ],
+  [
+   329.63,
+   0.25
+  ],
+  [
+   392.0,
+   0.18
+  ]
+ ],
+ "beats": [
+  {
+   "line": "उस दिन रामू के ठेले पर एक भी ग्राहक नहीं आया था।",
+   "speaker": "ramu",
+   "visual": "cart",
+   "header": "रामू की कहानी",
+   "caption": "एक भी ग्राहक नहीं",
+   "keyword": "ग्राहक",
+   "sfx": [
+    [
+     "sizzle",
+     0.3
+    ]
+   ]
+  },
+  {
+   "line": "भाई साहब, जेब खाली है। क्या एक रोटी उधार मिलेगी?",
+   "speaker": "customer",
+   "visual": "hungry",
+   "header": "रामू की कहानी",
+   "caption": "जेब खाली है",
+   "keyword": "खाली",
+   "sfx": []
+  },
+  {
+   "line": "उधार नहीं, भाई। यह प्लेट मेरी तरफ से। भूखा कोई नहीं जाएगा।",
+   "speaker": "ramu",
+   "visual": "serve",
+   "header": "दया का स्वाद",
+   "caption": "भूखा कोई नहीं जाएगा",
+   "keyword": "भूखा",
+   "sfx": [
+    [
+     "sizzle",
+     0.2
+    ],
+    [
+     "chime",
+     1.2
+    ]
+   ],
+   "emotion": "happy-soft"
+  },
+  {
+   "line": "रामू, घर में भी बस दो ही रोटियाँ बची हैं।",
+   "speaker": "wife",
+   "visual": "wife",
+   "header": "दया का स्वाद",
+   "caption": "बस दो रोटियाँ बचीं",
+   "keyword": "दो",
+   "sfx": [],
+   "emotion": "sad-soft"
+  },
+  {
+   "line": "अगली सुबह वही ग्राहक दस दोस्तों को लेकर लौटा।",
+   "speaker": "ramu",
+   "visual": "crowd",
+   "header": "अगली सुबह",
+   "caption": "दस दोस्तों को लेकर लौटा",
+   "keyword": "दस",
+   "sfx": [
+    [
+     "chime",
+     0.4
+    ],
+    [
+     "pop",
+     1.0
+    ]
+   ],
+   "emotion": "happy-soft"
+  },
+  {
+   "line": "सीख यही है, दया कभी घाटा नहीं होती। पूरी कहानी चैनल पर देखें।",
+   "speaker": "wife",
+   "visual": "cta",
+   "header": "आज की सीख",
+   "caption": "दया कभी घाटा नहीं",
+   "keyword": "दया",
+   "sfx": [
+    [
+     "chime",
+     0.3
+    ]
+   ],
+   "emotion": "happy-soft"
+  }
+ ],
+ "beat_gap": 0.38
+}

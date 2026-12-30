@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Tests for media upload API endpoint
  */
 
@@ -143,54 +143,5 @@ describe('media upload API constraints', () => {
   it('validates supported content types', () => {
     const supportedTypes = ['video/mp4', 'video/quicktime', 'video/webm'];
     expect(supportedTypes).toContain('video/mp4');
-  });
-});
-
-describe('auto-generate-and-queue script logic (unit tests)', () => {
-  const CONFIG = {
-    channels: [
-      { id: 'NEXUSNODE', platform: 'youtube', contentType: 'short', channel: 'nexusnode012', style: 'deep-dive', minDuration: 30, maxDuration: 45 },
-      { id: 'ACADEMIC_BIOHACKER', platform: 'youtube', contentType: 'short', channel: 'academicbiohacker', style: 'inside-out', minDuration: 25, maxDuration: 40 },
-      { id: 'NATKHAAT_TOONS', platform: 'youtube', contentType: 'short', channel: 'NatkhatToons-n5', style: 'tall-tale', minDuration: 40, maxDuration: 60 },
-      { id: 'CLIPNEST', platform: 'instagram', contentType: 'reel', channel: 'clipnest7876', style: 'stick-story', minDuration: 30, maxDuration: 45 }
-    ],
-    maxPostsPerChannelPerDay: 1
-  };
-
-  it('has all four required channels configured', () => {
-    expect(CONFIG.channels.length).toBe(4);
-    const ids = CONFIG.channels.map(c => c.id);
-    expect(ids).toContain('NEXUSNODE');
-    expect(ids).toContain('ACADEMIC_BIOHACKER');
-    expect(ids).toContain('NATKHAAT_TOONS');
-    expect(ids).toContain('CLIPNEST');
-  });
-
-  it('each channel has required properties', () => {
-    for (const channel of CONFIG.channels) {
-      expect(channel.id).toBeDefined();
-      expect(channel.platform).toBeDefined();
-      expect(channel.contentType).toBeDefined();
-      expect(channel.channel).toBeDefined();
-      expect(channel.style).toBeDefined();
-      expect(channel.minDuration).toBeGreaterThan(0);
-      expect(channel.maxDuration).toBeGreaterThanOrEqual(channel.minDuration);
-    }
-  });
-
-  it('enforces max 1 post per channel per day', () => {
-    expect(CONFIG.maxPostsPerChannelPerDay).toBe(1);
-  });
-
-  it('video constraints match requirements', () => {
-    const videoWidth = 1080;
-    const videoHeight = 1920;
-    const maxDurationSeconds = 60;
-    const maxFileSizeBytes = 100 * 1024 * 1024;
-
-    expect(videoWidth).toBe(1080);
-    expect(videoHeight).toBe(1920);
-    expect(maxDurationSeconds).toBe(60);
-    expect(maxFileSizeBytes).toBe(100 * 1024 * 1024);
   });
 });

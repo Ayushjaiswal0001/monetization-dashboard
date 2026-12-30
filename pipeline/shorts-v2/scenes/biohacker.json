@@ -1,0 +1,119 @@
+{
+ "slug": "biohacker-short-forgetting",
+ "channel": "academic-biohacker",
+ "style": "biohacker",
+ "title": "Why does your brain delete memories?",
+ "title_format": "why-question",
+ "voice": {
+  "engine": "kokoro",
+  "id": "af_heart",
+  "speed": 0.96
+ },
+ "bgm": [
+  [
+   130.81,
+   0.5
+  ],
+  [
+   196.0,
+   0.35
+  ],
+  [
+   261.63,
+   0.3
+  ],
+  [
+   329.63,
+   0.22
+  ]
+ ],
+ "beats": [
+  {
+   "line": "Forgetting is not failure. Your brain is cleaning house, on purpose.",
+   "visual": "files",
+   "expr": "shocked",
+   "header": "LEVEL 1: THE CLEANUP",
+   "caption": "forgetting is cleaning",
+   "keyword": "cleaning",
+   "sfx": [
+    [
+     "pop",
+     0.4
+    ],
+    [
+     "pop",
+     0.9
+    ]
+   ]
+  },
+  {
+   "line": "Every single day, thousands of weak memory links compete for limited space.",
+   "visual": "prune",
+   "header": "LEVEL 1: THE CLEANUP",
+   "caption": "weak links fade",
+   "keyword": "fade",
+   "sfx": [
+    [
+     "pop",
+     0.5
+    ]
+   ]
+  },
+  {
+   "line": "Emotion tags the memories worth keeping. The rest quietly fade.",
+   "visual": "tag",
+   "header": "LEVEL 2: THE TAG",
+   "caption": "emotion tags memories",
+   "keyword": "tags",
+   "sfx": [
+    [
+     "pop",
+     1.0
+    ]
+   ]
+  },
+  {
+   "line": "Then sleep runs the night cleanup, strengthening the memories that matter most.",
+   "visual": "sleep",
+   "header": "LEVEL 3: NIGHT CLEANUP",
+   "caption": "sleep cleans up",
+   "keyword": "sleep",
+   "sfx": [
+    [
+     "chime",
+     0.6
+    ]
+   ]
+  },
+  {
+   "line": "So recall gets faster, not slower. Deleting is a feature.",
+   "visual": "recall",
+   "header": "LEVEL 4: FAST RECALL",
+   "caption": "deleting is a feature",
+   "keyword": "feature",
+   "sfx": [
+    [
+     "pop",
+     0.4
+    ],
+    [
+     "pop",
+     1.1
+    ]
+   ]
+  },
+  {
+   "line": "Full focus episode on Academic Biohacker. It is waiting on the channel.",
+   "visual": "cta",
+   "header": "LEVEL UP",
+   "caption": "full episode on channel",
+   "keyword": "full",
+   "sfx": [
+    [
+     "chime",
+     0.3
+    ]
+   ]
+  }
+ ]
+}
