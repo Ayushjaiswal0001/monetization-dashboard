@@ -1,0 +1,23 @@
+{
+ "academic-biohacker": [
+  {
+   "slug": "biohacker-short-forgetting",
+   "title": "Why does your brain delete memories?",
+   "format": "why-question"
+  }
+ ],
+ "nexus-node": [
+  {
+   "slug": "nexus-short-second-layer",
+   "title": "Software is learning to hire software",
+   "format": "declarative-shift"
+  }
+ ],
+ "natkhat-toons": [
+  {
+   "slug": "natkhat-short-ek-roti",
+   "title": "एक रोटी, दो भूख | Hindi Kahani",
+   "format": "hindi-object-pair"
+  }
+ ]
+}

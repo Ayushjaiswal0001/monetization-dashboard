@@ -1,0 +1,101 @@
+{
+ "slug": "nexus-short-second-layer",
+ "channel": "nexus-node",
+ "style": "nexus",
+ "title": "Software is learning to hire software",
+ "title_format": "declarative-shift",
+ "voice": {
+  "engine": "kokoro",
+  "id": "am_michael",
+  "speed": 0.98
+ },
+ "bgm": [
+  [
+   98.0,
+   0.55
+  ],
+  [
+   146.83,
+   0.35
+  ],
+  [
+   220.0,
+   0.25
+  ],
+  [
+   293.66,
+   0.15
+  ]
+ ],
+ "beats": [
+  {
+   "line": "Software is learning to hire software. Quietly, underneath your apps.",
+   "visual": "city",
+   "header": "THE SECOND LAYER",
+   "caption": "software hires software",
+   "keyword": "hires",
+   "sfx": [
+    [
+     "whoosh",
+     0.2
+    ]
+   ]
+  },
+  {
+   "line": "You give one clear goal. An agent breaks it into tasks, and calls other agents for help.",
+   "visual": "agents",
+   "header": "THE SECOND LAYER",
+   "caption": "one goal, many agents",
+   "keyword": "agents",
+   "sfx": [
+    [
+     "pop",
+     0.5
+    ],
+    [
+     "pop",
+     1.0
+    ]
+   ]
+  },
+  {
+   "line": "Shared protocols let apps and agents speak one language, without custom glue.",
+   "visual": "protocol",
+   "header": "ONE LANGUAGE",
+   "caption": "one shared language",
+   "keyword": "shared",
+   "sfx": [
+    [
+     "pop",
+     0.6
+    ]
+   ]
+  },
+  {
+   "line": "The human still approves the risky steps. That boundary is the real product.",
+   "visual": "approve",
+   "header": "THE BOUNDARY",
+   "caption": "humans approve risk",
+   "keyword": "approve",
+   "sfx": [
+    [
+     "chime",
+     0.7
+    ]
+   ]
+  },
+  {
+   "line": "The full story, on Nexus Node. The documentary episode is on the channel.",
+   "visual": "cta",
+   "header": "NEXUS NODE",
+   "caption": "full story on channel",
+   "keyword": "full",
+   "sfx": [
+    [
+     "chime",
+     0.3
+    ]
+   ]
+  }
+ ]
+}

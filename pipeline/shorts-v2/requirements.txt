@@ -1,0 +1,28 @@
+# shorts-v2 render deps — unified English (Kokoro) + Hindi (Voxi) env.
+# Python 3.11 in CI (Voxi pinned/tested on 3.11; also runs on 3.12 locally).
+# Install with CPU torch index:
+#   pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+# --- shared / English ---
+kokoro-onnx==0.7.0
+Pillow==13.0.0
+soundfile==0.14.0
+# --- Voxi Lite Hindi (from model requirements.txt, minus kokoro EN voices,
+#     fastapi/uvicorn server and test deps; numpy/onnxruntime pinned to the
+#     versions Voxi was tested with — kokoro-onnx works with these) ---
+torch==2.15.0+cpu
+transformers==5.22.2
+safetensors==0.8.0
+sentencepiece==0.2.3
+numpy==1.26.4
+scipy==1.17.1
+onnxruntime==1.31.1
+threadpoolctl==3.8.0
+misaki[en]==0.9.4
+espeakng-loader==0.2.4
+phonemizer-fork==3.3.2
+spacy==3.7.5
+num2words==0.5.14
+loguru==0.7.3
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.7.1/en_core_web_sm-3.7.1-py3-none-any.whl
+huggingface_hub>=0.24
+# System deps (not pip): ffmpeg, fonts-dejavu-core, fonts-noto-core (incl. Devanagari)
