@@ -31,6 +31,20 @@ on:
         description: private | unlisted | public
         required: true
         default: 'public'
+      made_for_kids:
+        description: 'Self-declared made for kids (Natkhat true, Nexus/Biohacker false)'
+        required: false
+        type: boolean
+        default: false
+      synthetic_media:
+        description: 'AI/synthetic media disclosure (containsSyntheticMedia)'
+        required: false
+        type: boolean
+        default: true
+      publish_at:
+        description: 'Optional schedule time ISO 8601 with timezone, e.g. 2027-01-07T19:30:00+05:30 (requires privacy_status=private)'
+        required: false
+        default: ''
       category_id:
         description: YouTube category ID (22 = People & Blogs)
         required: true
@@ -116,4 +130,7 @@ jobs:
           PRIVACY_STATUS: ${{ inputs.privacy_status }}
           CATEGORY_ID: ${{ inputs.category_id }}
           EXPECTED_CHANNEL_ID: ${{ inputs.expected_channel_id }}
+          MADE_FOR_KIDS: ${{ inputs.made_for_kids }}
+          SYNTHETIC_MEDIA: ${{ inputs.synthetic_media }}
+          PUBLISH_AT: ${{ inputs.publish_at }}
         run: node scripts/youtube-upload.mjs

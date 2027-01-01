@@ -1,0 +1,87 @@
+name: Schedule Existing YouTube Video
+
+# Set publishAt + made-for-kids + synthetic-media flags on an already-uploaded
+# PRIVATE video via scripts/schedule-existing.mjs (videos.update). No Studio
+# login. Proof Shorts: Biohacker MsyQqCpaNoA, Nexus ExLGoK3AAvk,
+# Natkhat _2QSaPZYdjc.
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'natkhat-toons | nexusnode | academic-biohacker'
+        required: true
+        default: 'nexusnode'
+      expected_channel_id:
+        description: YouTube channel ID (UC...)
+        required: true
+      video_id:
+        description: Existing private video ID to schedule
+        required: true
+      publish_at:
+        description: 'Schedule time ISO 8601 with timezone, e.g. 2027-01-06T19:30:00+05:30'
+        required: true
+      made_for_kids:
+        description: 'Self-declared made for kids (Natkhat true, Nexus/Biohacker false)'
+        required: false
+        type: boolean
+        default: false
+      synthetic_media:
+        description: 'AI/synthetic media disclosure (containsSyntheticMedia)'
+        required: false
+        type: boolean
+        default: true
+      token_secret:
+        description: Refresh token secret name to use
+        required: false
+        default: 'YOUTUBE_REFRESH_TOKEN_NEXUSNODE'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: schedule-existing-${{ inputs.channel }}
+  cancel-in-progress: false
+
+jobs:
+  schedule:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Resolve refresh token for the selected channel
+        env:
+          TOKEN_NATKHAAT: ${{ secrets.YOUTUBE_REFRESH_TOKEN_NATKHAAT_TOONS }}
+          TOKEN_NEXUS: ${{ secrets.YOUTUBE_REFRESH_TOKEN_NEXUSNODE }}
+          TOKEN_BIOHACKER: ${{ secrets.YOUTUBE_REFRESH_TOKEN_ACADEMIC_BIOHACKER }}
+          TOKEN_PRIMARY: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          case "${{ inputs.token_secret }}" in
+            YOUTUBE_REFRESH_TOKEN_NATKHAAT_TOONS) TOKEN="$TOKEN_NATKHAAT" ;;
+            YOUTUBE_REFRESH_TOKEN_NEXUSNODE) TOKEN="$TOKEN_NEXUS" ;;
+            YOUTUBE_REFRESH_TOKEN_ACADEMIC_BIOHACKER) TOKEN="$TOKEN_BIOHACKER" ;;
+            YOUTUBE_REFRESH_TOKEN) TOKEN="$TOKEN_PRIMARY" ;;
+            *) echo "Unknown token secret"; exit 1 ;;
+          esac
+          if [ -z "$TOKEN" ]; then echo "No refresh token secret for this channel"; exit 1; fi
+          echo "::add-mask::$TOKEN"
+          echo "YOUTUBE_REFRESH_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+
+      - name: Schedule existing video (videos.update)
+        env:
+          VIDEO_ID: ${{ inputs.video_id }}
+          EXPECTED_CHANNEL_ID: ${{ inputs.expected_channel_id }}
+          PUBLISH_AT: ${{ inputs.publish_at }}
+          MADE_FOR_KIDS: ${{ inputs.made_for_kids }}
+          SYNTHETIC_MEDIA: ${{ inputs.synthetic_media }}
+        run: node scripts/schedule-existing.mjs
