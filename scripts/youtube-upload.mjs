@@ -384,12 +384,28 @@ async function main() {
   const title = process.env.VIDEO_TITLE ?? '';
   const description = process.env.VIDEO_DESCRIPTION ?? '';
   const privacyStatus = process.env.PRIVACY_STATUS || 'private';
+  const parseBool = (name, fallback) => {
+    const v = (process.env[name] ?? '').trim().toLowerCase();
+    if (!v) return fallback;
+    if (v === 'true') return true;
+    if (v === 'false') return false;
+    throw new Error(`${name} must be true or false.`);
+  };
+  const madeForKids = parseBool('MADE_FOR_KIDS', false);
+  const syntheticMedia = parseBool('SYNTHETIC_MEDIA', true);
+  const publishAt = (process.env.PUBLISH_AT ?? '').trim();
   const categoryId = process.env.CATEGORY_ID || '22';
   const sourceUrl = process.env.VIDEO_URL ?? '';
   const expectedChannelId = process.env.EXPECTED_CHANNEL_ID ?? '';
   if (!title.trim() || Array.from(title).length > 100) throw new Error('VIDEO_TITLE is required and must be at most 100 characters.');
   if (Array.from(description).length > 5000) throw new Error('VIDEO_DESCRIPTION must be at most 5000 characters.');
   if (!['private', 'unlisted', 'public'].includes(privacyStatus)) throw new Error('PRIVACY_STATUS must be private, unlisted, or public.');
+  if (publishAt) {
+    const when = new Date(publishAt);
+    if (Number.isNaN(when.getTime())) throw new Error('PUBLISH_AT must be an ISO 8601 timestamp.');
+    if (when.getTime() <= Date.now()) throw new Error('PUBLISH_AT must be in the future.');
+    if (privacyStatus !== 'private') throw new Error('PUBLISH_AT requires PRIVACY_STATUS=private (YouTube scheduling rule).');
+  }
   if (!/^\d{1,3}$/.test(categoryId)) throw new Error('CATEGORY_ID must be a numeric YouTube category ID.');
   if (!sourceUrl) throw new Error('VIDEO_URL is required.');
   if (!/^UC[A-Za-z0-9_-]{22}$/.test(expectedChannelId)) throw new Error('EXPECTED_CHANNEL_ID must be a YouTube channel ID.');
@@ -408,7 +424,12 @@ async function main() {
 
     const metadata = {
       snippet: { title: title.trim(), description, categoryId },
-      status: { privacyStatus }
+      status: {
+        privacyStatus,
+        selfDeclaredMadeForKids: madeForKids,
+        containsSyntheticMedia: syntheticMedia,
+        ...(publishAt ? { publishAt: new Date(publishAt).toISOString() } : {})
+      }
     };
     const uploadUrl = await createResumableUpload(accessToken, metadata, downloaded.size, downloaded.contentType);
     const videoId = await uploadChunks(uploadUrl, accessToken, tempFile, downloaded.size, downloaded.contentType);
