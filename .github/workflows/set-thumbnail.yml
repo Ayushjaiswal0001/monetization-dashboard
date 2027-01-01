@@ -1,0 +1,62 @@
+name: Set YouTube Thumbnail
+
+# Sets custom thumbnails via YouTube Data API (thumbnails.set) using the
+# per-channel refresh tokens already in Actions secrets. No Studio login.
+# Push touching the manifest/assets/script runs manifest mode (all entries).
+# workflow_dispatch runs a single video. Thumbnails are committed as
+# base64 text (*.jpg.b64, 1280x720 JPEG) and decoded by the script.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/set-thumbnail.yml'
+      - 'scripts/set-thumbnail.mjs'
+      - 'assets/thumbnails/**'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'nexusnode | academic-biohacker | natkhat-toons'
+        required: true
+      video_id:
+        description: YouTube video ID
+        required: true
+      expected_channel_id:
+        description: Expected channel ID (UC...), abort on mismatch
+        required: true
+      thumbnail_b64_path:
+        description: Repo path to base64 JPEG (assets/thumbnails/*.jpg.b64)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: set-thumbnail
+  cancel-in-progress: false
+
+jobs:
+  set-thumbnail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN_NEXUSNODE: ${{ secrets.YOUTUBE_REFRESH_TOKEN_NEXUSNODE }}
+      YOUTUBE_REFRESH_TOKEN_ACADEMIC_BIOHACKER: ${{ secrets.YOUTUBE_REFRESH_TOKEN_ACADEMIC_BIOHACKER }}
+      YOUTUBE_REFRESH_TOKEN_NATKHAAT_TOONS: ${{ secrets.YOUTUBE_REFRESH_TOKEN_NATKHAAT_TOONS }}
+      CHANNEL: ${{ inputs.channel }}
+      VIDEO_ID: ${{ inputs.video_id }}
+      EXPECTED_CHANNEL_ID: ${{ inputs.expected_channel_id }}
+      THUMBNAIL_B64_PATH: ${{ inputs.thumbnail_b64_path }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set thumbnail(s) via YouTube API
+        run: node scripts/set-thumbnail.mjs
